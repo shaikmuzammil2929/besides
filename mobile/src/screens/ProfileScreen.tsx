@@ -32,7 +32,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Audio } from 'expo-av';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import api from '../services/api';
+import api, { fetchLiveFeed, getSyncSocket } from '../services/api';
+import * as ImagePicker from 'expo-image-picker';
 import { MOCK_USERS, MOCK_VIDEOS, MOCK_DECK_REELS } from '../services/mockData';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -128,10 +129,118 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   // Tabs: 'moments' | 'video_comments' | 'liked'
   const [activeTab, setActiveTab] = useState<'moments' | 'video_comments' | 'liked'>('moments');
 
-  // Moments list (starts empty to match screenshot, but can hold items)
+  // Moments list (synced from live backend + socket)
   const [moments, setMoments] = useState<any[]>([]);
   const [videoComments, setVideoComments] = useState<any[]>([]);
   const [likedMoments, setLikedMoments] = useState<any[]>([]);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  const syncProfileMoments = async () => {
+    try {
+      const live = await fetchLiveFeed('for_you');
+      if (Array.isArray(live)) {
+        const userMoments = live
+          .filter(
+            (v: any) =>
+              v.user?.username === profileData.username ||
+              v.user?.id === authUser?.id ||
+              (!isOtherUser && v.user?.username === authUser?.username)
+          )
+          .map((v: any) => ({
+            id: v.id,
+            videoUrl: v.videoUrl,
+            thumbnailUrl:
+              v.thumbnailUrl ||
+              (v.mediaType === 'image'
+                ? v.videoUrl
+                : 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=400'),
+            views: v.viewCount || 0,
+            caption: v.caption,
+          }));
+        setMoments(userMoments);
+        if (userMoments.length > 0) {
+          setProfileData((prev: any) => ({
+            ...prev,
+            stats: { ...prev.stats, moments: userMoments.length },
+          }));
+        }
+        const userLiked = live
+          .filter((v: any) => v.isLiked)
+          .map((v: any) => ({
+            id: v.id,
+            videoUrl: v.videoUrl,
+            thumbnailUrl:
+              v.thumbnailUrl ||
+              'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=400',
+            views: v.viewCount || 0,
+          }));
+        setLikedMoments(userLiked);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    syncProfileMoments();
+    let socket: any;
+    try {
+      socket = getSyncSocket();
+      socket.on('admin:content_updated', syncProfileMoments);
+    } catch {}
+    return () => {
+      if (socket) socket.off('admin:content_updated', syncProfileMoments);
+    };
+  }, [profileData.username]);
+
+  const handleUploadAvatar = async () => {
+    if (isOtherUser || uploadingAvatar) return;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.85,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      setUploadingAvatar(true);
+
+      // Optimistic preview across Profile & BottomNavBar
+      setProfileData((prev: any) => ({ ...prev, avatarUrl: asset.uri }));
+      if (updateUser) {
+        updateUser({
+          profile: { ...authUser?.profile, avatarUrl: asset.uri },
+        });
+      }
+
+      const formData = new FormData();
+      if (Platform.OS === 'web' && (asset.uri.startsWith('blob:') || asset.uri.startsWith('data:'))) {
+        const resp = await fetch(asset.uri);
+        const blob = await resp.blob();
+        formData.append('avatar', blob as any, `avatar_${Date.now()}.jpg`);
+      } else {
+        formData.append('avatar', {
+          uri: asset.uri,
+          name: `avatar_${Date.now()}.jpg`,
+          type: 'image/jpeg',
+        } as any);
+      }
+
+      const res = await api.put('/users/profile', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const savedUrl = res.data?.profile?.avatarUrl;
+      if (savedUrl) {
+        setProfileData((prev: any) => ({ ...prev, avatarUrl: savedUrl }));
+        if (updateUser) {
+          updateUser({ profile: { ...authUser?.profile, avatarUrl: savedUrl } });
+        }
+      }
+    } catch {
+      // Optimistic preview remains active even if offline
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   // Voice Bio Audio playback state
   const [isPlayingVoice, setIsPlayingVoice] = useState(false);
@@ -247,7 +356,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     }
   };
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     setProfileData((prev: any) => ({
       ...prev,
       fullName: editFullName,
@@ -257,6 +366,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       updateUser({ fullName: editFullName, username: editUsername });
     }
     setShowEditModal(false);
+    try {
+      await api.put('/users/profile', { fullName: editFullName });
+    } catch {}
   };
 
   return (
@@ -329,7 +441,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             {!isOtherUser && !isPlayingVoice && (
               <TouchableOpacity
                 style={styles.cameraBadge}
-                onPress={() => setShowEditModal(true)}
+                onPress={handleUploadAvatar}
                 activeOpacity={0.85}
               >
                 <LinearGradient
@@ -657,6 +769,27 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </View>
 
             <View style={styles.inputGroup}>
+              <TouchableOpacity
+                onPress={handleUploadAvatar}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  backgroundColor: 'rgba(224, 40, 125, 0.16)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(224, 40, 125, 0.45)',
+                  marginBottom: 14,
+                  marginTop: 12,
+                }}
+              >
+                <Camera size={16} color="#FFFFFF" />
+                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                  {uploadingAvatar ? 'Uploading Photo...' : 'Change Profile Photo'}
+                </Text>
+              </TouchableOpacity>
               <Text style={styles.inputLabel}>Username</Text>
               <TextInput
                 style={styles.modalInput}

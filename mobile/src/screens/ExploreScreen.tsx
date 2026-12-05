@@ -71,6 +71,23 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   const [distanceFilter, setDistanceFilter] = useState('Within 100 m');
   const [isDiscoverable, setIsDiscoverable] = useState(true);
   const [showDiscoverySettings, setShowDiscoverySettings] = useState(false);
+  const [mapLayer, setMapLayer] = useState<'satellite' | 'streets'>('satellite');
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number }>({
+    lat: 17.4435,
+    lng: 78.3772,
+  });
+
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        },
+        () => {},
+        { timeout: 5000 }
+      );
+    }
+  }, []);
 
   // Dynamic radar radius and avatar spacing according to selected distance
   const getDistanceMetrics = () => {
@@ -514,52 +531,118 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
           </View>
         )}
 
-        {/* If location is enabled and on 'nearby', render quick cards preview */}
+        {/* If location is enabled and on 'nearby', render grand discovery cards */}
         {segmentTab === 'nearby' && isLocationEnabled && (
           <View style={styles.nearbyEnabledContainer}>
             <View style={styles.nearbyEnabledHeader}>
-              <Text style={styles.nearbyEnabledTitle}>Nearby Connections</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#22C55E' }} />
+                <Text style={styles.nearbyEnabledTitle}>
+                  Nearby Connections ({filteredPeople.length})
+                </Text>
+              </View>
               <TouchableOpacity onPress={() => setSegmentTab('people')}>
                 <Text style={[styles.seeAllLink, { color: colors.primary }]}>View List</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 90 }}>
-              {filteredPeople.map((person) => (
-                <TouchableOpacity
-                  key={person.id}
-                  style={styles.peopleCard}
-                  onPress={() => onOpenProfile && onOpenProfile(person.id)}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.peopleCardLeft}>
-                    {person.isInitialAvatar ? (
-                      <View style={[styles.avatarInitialCircle, { backgroundColor: '#1F1937', borderColor: colors.primary }]}>
-                        <Text style={[styles.avatarInitialLetter, { color: colors.primary }]}>
-                          {person.initial}
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
+              {filteredPeople.map((person) => {
+                const isFollowed = Boolean(followedUsers[person.id]);
+                return (
+                  <TouchableOpacity
+                    key={person.id}
+                    style={[
+                      styles.peopleCard,
+                      {
+                        backgroundColor: 'rgba(22, 16, 40, 0.86)',
+                        borderColor: 'rgba(224, 40, 125, 0.24)',
+                        borderWidth: 1,
+                        borderRadius: 18,
+                      },
+                    ]}
+                    onPress={() => onOpenProfile && onOpenProfile(person.id)}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.peopleCardLeft}>
+                      <LinearGradient
+                        colors={['#EC4899', '#8B5CF6', '#06B6D4']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={{ padding: 2, borderRadius: 26, position: 'relative' }}
+                      >
+                        {person.isInitialAvatar ? (
+                          <View style={[styles.avatarInitialCircle, { backgroundColor: '#1F1937', borderWidth: 0 }]}>
+                            <Text style={[styles.avatarInitialLetter, { color: '#FFFFFF' }]}>
+                              {person.initial}
+                            </Text>
+                          </View>
+                        ) : (
+                          <Image source={{ uri: person.avatarUrl }} style={[styles.avatarPhoto, { borderWidth: 0 }]} />
+                        )}
+                        <View
+                          style={{
+                            position: 'absolute',
+                            bottom: 1,
+                            right: 1,
+                            width: 11,
+                            height: 11,
+                            borderRadius: 6,
+                            backgroundColor: '#22C55E',
+                            borderWidth: 2,
+                            borderColor: '#161028',
+                          }}
+                        />
+                      </LinearGradient>
+                      <View style={styles.peopleMeta}>
+                        <View style={styles.nameRow}>
+                          <Text style={styles.fullNameText}>{person.fullName}</Text>
+                          {person.isDemo && (
+                            <View style={styles.demoBadge}>
+                              <Text style={styles.demoBadgeText}>DEMO</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={styles.usernameText}>@{person.username}</Text>
+                        <Text style={{ color: '#22C55E', fontSize: 11, fontWeight: '700', marginTop: 2 }}>
+                          {person.distance} away
                         </Text>
                       </View>
-                    ) : (
-                      <View style={[styles.avatarImageWrapper, { borderColor: colors.primary }]}>
-                        <Image source={{ uri: person.avatarUrl }} style={styles.avatarPhoto} />
-                      </View>
-                    )}
-                    <View style={styles.peopleMeta}>
-                      <View style={styles.nameRow}>
-                        <Text style={styles.fullNameText}>{person.fullName}</Text>
-                        {person.isDemo && (
-                          <View style={styles.demoBadge}>
-                            <Text style={styles.demoBadgeText}>DEMO</Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text style={styles.usernameText}>@{person.username}</Text>
                     </View>
-                  </View>
-                  <View style={styles.peopleCardRight}>
-                    <Text style={styles.distanceTag}>{person.distance}</Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <TouchableOpacity
+                        onPress={() =>
+                          setFollowedUsers((prev) => ({ ...prev, [person.id]: !prev[person.id] }))
+                        }
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 12,
+                          backgroundColor: isFollowed ? 'rgba(34,197,94,0.18)' : 'rgba(224,40,125,0.22)',
+                          borderWidth: 1,
+                          borderColor: isFollowed ? '#22C55E' : '#EC4899',
+                        }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+                          {isFollowed ? 'Connected' : '+ Connect'}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => onOpenChat && onOpenChat()}
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 16,
+                          backgroundColor: 'rgba(255,255,255,0.08)',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <MessageCircle size={15} color="#FFFFFF" />
+                      </TouchableOpacity>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
             </ScrollView>
           </View>
         )}
@@ -612,18 +695,77 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   },
                 ]}
               >
-                {/* Dark Map Street Grid Pattern Overlay */}
-                <View style={styles.mapGridStreets}>
-                  <View style={[styles.mapRoadLine, { top: '20%', left: -200, right: -200, transform: [{ rotate: '18deg' }] }]} />
-                  <View style={[styles.mapRoadLine, { top: '45%', left: -200, right: -200, transform: [{ rotate: '-12deg' }] }]} />
-                  <View style={[styles.mapRoadLine, { top: '70%', left: -200, right: -200, transform: [{ rotate: '8deg' }] }]} />
-                  <View style={[styles.mapRoadLine, { left: '30%', top: -200, bottom: -200, transform: [{ rotate: '15deg' }] }]} />
-                  <View style={[styles.mapRoadLine, { left: '65%', top: -200, bottom: -200, transform: [{ rotate: '-25deg' }] }]} />
+                {/* Real Leaflet Aerial Satellite / Midnight Streets Map on Web */}
+                {Platform.OS === 'web' ? (
+                  <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
+                    <iframe
+                      key={`${mapLayer}-${userCoords.lat}-${userCoords.lng}`}
+                      title="Besides Interactive Map"
+                      style={{ width: '100%', height: '100%', border: 'none', opacity: 0.92 }}
+                      srcDoc={`<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#0A0718;}</style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([${userCoords.lat}, ${userCoords.lng}], 17);
+    if ('${mapLayer}' === 'satellite') {
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(map);
+      L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(map);
+    } else {
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(map);
+    }
+  </script>
+</body>
+</html>`}
+                    />
+                    <View
+                      style={{
+                        ...StyleSheet.absoluteFillObject,
+                        backgroundColor: mapLayer === 'satellite' ? 'rgba(10, 7, 24, 0.28)' : 'rgba(10, 7, 24, 0.15)',
+                      }}
+                    />
+                  </View>
+                ) : (
+                  <View style={styles.mapGridStreets}>
+                    <View style={[styles.mapRoadLine, { top: '20%', left: -200, right: -200, transform: [{ rotate: '18deg' }] }]} />
+                    <View style={[styles.mapRoadLine, { top: '45%', left: -200, right: -200, transform: [{ rotate: '-12deg' }] }]} />
+                    <View style={[styles.mapRoadLine, { top: '70%', left: -200, right: -200, transform: [{ rotate: '8deg' }] }]} />
+                    <View style={[styles.mapRoadLine, { left: '30%', top: -200, bottom: -200, transform: [{ rotate: '15deg' }] }]} />
+                    <View style={[styles.mapRoadLine, { left: '65%', top: -200, bottom: -200, transform: [{ rotate: '-25deg' }] }]} />
+                    <View style={styles.mapWaterBody} />
+                    <View style={styles.mapParkArea} />
+                  </View>
+                )}
 
-                  {/* Suburbs & River Contours */}
-                  <View style={styles.mapWaterBody} />
-                  <View style={styles.mapParkArea} />
-                </View>
+                {/* Map Layer Switcher Pill (Aerial Satellite vs Midnight Streets) */}
+                {Platform.OS === 'web' && (
+                  <TouchableOpacity
+                    onPress={() => setMapLayer((prev) => (prev === 'satellite' ? 'streets' : 'satellite'))}
+                    style={{
+                      position: 'absolute',
+                      top: 12,
+                      left: 12,
+                      zIndex: 40,
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: 18,
+                      backgroundColor: 'rgba(15, 11, 26, 0.85)',
+                      borderWidth: 1,
+                      borderColor: 'rgba(224, 40, 125, 0.45)',
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' }}>
+                      {mapLayer === 'satellite' ? '🛰️ Aerial Satellite' : '🌙 Midnight Streets'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
 
                 {/* Central Glowing Radar Circle & User Indicator */}
                 <View style={styles.centralRadarContainer} pointerEvents="box-none">
