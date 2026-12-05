@@ -29,6 +29,7 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
+  isGoogleSession: boolean;
   login: (identifier: string, password: string) => Promise<{ success: boolean; message?: string }>;
   loginWithGoogle: () => Promise<{ success: boolean; message?: string }>;
   register: (fullName: string, username: string, email: string, password: string) => Promise<{ success: boolean; message?: string }>;
@@ -64,6 +65,7 @@ const AuthContext = createContext<AuthContextType>({
   user: defaultDemoUser,
   token: 'demo-token',
   isLoading: false,
+  isGoogleSession: false,
   login: async () => ({ success: true }),
   loginWithGoogle: async () => ({ success: true }),
   register: async () => ({ success: true }),
@@ -76,6 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(defaultDemoUser);
   const [token, setToken] = useState<string | null>('demo-token');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isGoogleSession, setIsGoogleSession] = useState<boolean>(false);
 
   // Sync with live backend in background if available
   useEffect(() => {
@@ -112,6 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(googleUser);
           setToken(tokens.accessToken);
           setAuthToken(tokens.accessToken);
+          setIsGoogleSession(true);
           return { success: true };
         }
       } catch {
@@ -141,6 +145,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     setUser(fallbackUser);
     setToken(accessToken);
+    setIsGoogleSession(true);
     return { success: true };
   };
 
@@ -340,6 +345,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     setToken(null);
     setAuthToken(null);
+    setIsGoogleSession(false);
   };
 
   const updateUser = (updated: Partial<User>) => {
@@ -363,6 +369,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         token,
         isLoading,
+        isGoogleSession,
         login,
         loginWithGoogle,
         register,
