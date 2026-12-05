@@ -112,6 +112,35 @@ router.put('/profile', authenticateToken, upload.single('avatar'), async (req: A
   }
 });
 
+// Update "Your Note" & Live Location Visibility
+router.put('/note', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.userId!;
+    const { note, locationLive } = req.body || {};
+
+    const updatedProfile = await prisma.userProfile.upsert({
+      where: { userId },
+      update: {
+        statusNote: note !== undefined ? String(note) : undefined,
+        locationVisibility: locationLive !== undefined ? Boolean(locationLive) : undefined,
+      },
+      create: {
+        userId,
+        statusNote: note ? String(note) : '',
+        locationVisibility: Boolean(locationLive),
+      },
+    });
+
+    return res.json({
+      success: true,
+      statusNote: updatedProfile.statusNote,
+      locationVisibility: updatedProfile.locationVisibility,
+    });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: 'Failed to update note' });
+  }
+});
+
 // Upload or replace Voice Bio (Strict max 30s)
 router.post('/voice-bio', authenticateToken, upload.single('audio'), async (req: AuthenticatedRequest, res: Response) => {
   try {

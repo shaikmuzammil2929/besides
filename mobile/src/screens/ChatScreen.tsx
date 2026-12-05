@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,8 @@ import {
   ScrollView,
   TextInput,
   Dimensions,
+  Modal,
+  Switch,
 } from 'react-native';
 import {
   Search,
@@ -23,24 +25,58 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { MOCK_INSTAGRAM_CHATS } from '../services/mockData';
+import api from '../services/api';
 
 interface ChatScreenProps {
   onBack?: () => void;
   onOpenConversation: (conversation: any) => void;
   onOpenMap?: () => void;
+  lastMessageEvent?: { conversationId: string; text: string; timestamp: number } | null;
 }
 
 export const ChatScreen: React.FC<ChatScreenProps> = ({
   onBack,
   onOpenConversation,
   onOpenMap,
+  lastMessageEvent,
 }) => {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState<'all' | 'primary' | 'general' | 'requests'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [conversations, setConversations] = useState(MOCK_INSTAGRAM_CHATS);
+  const [conversations, setConversations] = useState<any[]>(MOCK_INSTAGRAM_CHATS);
+
+  // "Your Note" live composer state
+  const [myNote, setMyNote] = useState<string>('Obsessed with...');
+  const [locationLive, setLocationLive] = useState<boolean>(false);
+  const [showNoteModal, setShowNoteModal] = useState<boolean>(false);
+  const [noteInput, setNoteInput] = useState<string>('');
+
+  // Sync sent messages from ChatDetailScreen -> update preview & move thread to top
+  useEffect(() => {
+    if (!lastMessageEvent) return;
+    setConversations((prev) => {
+      const target = prev.find((c) => c.id === lastMessageEvent.conversationId);
+      if (!target) return prev;
+      const updatedTarget = {
+        ...target,
+        lastMessage: `You: ${lastMessageEvent.text}`,
+        timeLabel: 'Just now',
+        unread: false,
+      };
+      return [updatedTarget, ...prev.filter((c) => c.id !== lastMessageEvent.conversationId)];
+    });
+  }, [lastMessageEvent]);
+
+  const handleSaveNote = async () => {
+    const trimmed = noteInput.trim() || 'Share a note...';
+    setMyNote(trimmed);
+    setShowNoteModal(false);
+    try {
+      await api.put('/users/note', { note: trimmed, locationLive });
+    } catch {}
+  };
 
   const filtered = conversations.filter(
     (c) =>
@@ -118,8 +154,15 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.notesContainer}
         >
-          {/* Your Note */}
-          <View style={styles.noteItem}>
+          {/* Your Note (Clickable live composer) */}
+          <TouchableOpacity
+            style={styles.noteItem}
+            onPress={() => {
+              setNoteInput(myNote === 'Obsessed with...' ? '' : myNote);
+              setShowNoteModal(true);
+            }}
+            activeOpacity={0.8}
+          >
             {/* Thought Bubble */}
             <View
               style={[
@@ -131,7 +174,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               ]}
             >
               <Text style={[styles.thoughtBubbleText, { color: colors.text }]} numberOfLines={2}>
-                Obsessed with...
+                {myNote}
               </Text>
             </View>
             <View style={styles.noteAvatarWrapper}>
@@ -145,8 +188,10 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
               />
             </View>
             <Text style={[styles.noteName, { color: colors.text }]}>Your note</Text>
-            <Text style={[styles.locationOffText, { color: colors.textMuted }]}>📍 Location off</Text>
-          </View>
+            <Text style={[styles.locationOffText, { color: locationLive ? '#10B981' : colors.textMuted }]}>
+              {locationLive ? '● Live 300m' : '📍 Location off'}
+            </Text>
+          </TouchableOpacity>
 
           {/* Map Shortcut Note (Opens 300m Nearby Discovery!) */}
           <TouchableOpacity
@@ -387,6 +432,94 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
         {/* Space at bottom for floating nav bar */}
         <View style={{ height: 90 }} />
       </ScrollView>
+
+      {/* "Your Note" Live Composer Modal */}
+      <Modal
+        visible={showNoteModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowNoteModal(false)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(0,0,0,0.75)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 20,
+          }}
+        >
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              borderRadius: 22,
+              backgroundColor: '#151029',
+              borderWidth: 1,
+              borderColor: 'rgba(224,40,125,0.4)',
+              padding: 20,
+            }}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '800', marginBottom: 12 }}>
+              Share a Note
+            </Text>
+            <TextInput
+              style={{
+                backgroundColor: 'rgba(0,0,0,0.45)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.15)',
+                borderRadius: 14,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                color: '#FFFFFF',
+                fontSize: 14,
+              }}
+              maxLength={60}
+              placeholder="What's on your mind? (e.g., Building on AWS 🚀)"
+              placeholderTextColor="#64748B"
+              value={noteInput}
+              onChangeText={setNoteInput}
+            />
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginTop: 14,
+              }}
+            >
+              <Text style={{ color: '#CBD5E1', fontSize: 13 }}>Share Live 300m Location</Text>
+              <Switch value={locationLive} onValueChange={setLocationLive} />
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+              <TouchableOpacity
+                onPress={() => setShowNoteModal(false)}
+                style={{
+                  flex: 1,
+                  paddingVertical: 11,
+                  borderRadius: 14,
+                  backgroundColor: 'rgba(255,255,255,0.08)',
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleSaveNote}
+                style={{
+                  flex: 1,
+                  paddingVertical: 11,
+                  borderRadius: 14,
+                  backgroundColor: '#E0287D',
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Update Note</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };

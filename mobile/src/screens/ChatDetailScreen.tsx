@@ -13,16 +13,18 @@ import {
 import { ArrowLeft, Send, Image as ImageIcon, Video as VideoIcon } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import api from '../services/api';
+import api, { getSyncSocket } from '../services/api';
 
 interface ChatDetailScreenProps {
   conversation: any;
   onBack: () => void;
+  onMessageSent?: (conversationId: string, text: string) => void;
 }
 
 export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({
   conversation,
   onBack,
+  onMessageSent,
 }) => {
   const { colors, isDark } = useTheme();
   const { user } = useAuth();
@@ -46,6 +48,19 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({
 
   useEffect(() => {
     fetchMessages();
+    let socket: any;
+    try {
+      socket = getSyncSocket();
+      socket.emit('join_conversation', conversation.id);
+      socket.on('receive_message', (msg: any) => {
+        if (msg?.conversationId === conversation.id) {
+          setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+        }
+      });
+    } catch {}
+    return () => {
+      if (socket) socket.off('receive_message');
+    };
   }, [conversation.id]);
 
   const handleSendMessage = async () => {
@@ -60,6 +75,7 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({
       time: 'Just now',
     };
     setMessages((prev) => [...prev, newMsg]);
+    onMessageSent?.(conversation.id, textToSend);
 
     try {
       await api.post(`/chat/${conversation.id}/messages`, {

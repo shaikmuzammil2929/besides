@@ -46,6 +46,7 @@ model UserProfile {
   id                 String   @id @default(uuid())
   userId             String   @unique
   bio                String?
+  statusNote         String?
   avatarUrl          String?
   locationVisibility Boolean  @default(false)
   themePreference    String   @default("dark")

@@ -47,6 +47,11 @@ const MainNavigator: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabName>('home');
   const [selectedConversation, setSelectedConversation] = useState<any | null>(null);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
+  const [lastMessageEvent, setLastMessageEvent] = useState<{
+    conversationId: string;
+    text: string;
+    timestamp: number;
+  } | null>(null);
 
   // If user returned from Google OAuth redirect, enter main feed automatically
   useEffect(() => {
@@ -124,6 +129,9 @@ const MainNavigator: React.FC = () => {
         <ChatDetailScreen
           conversation={selectedConversation}
           onBack={() => setCurrentScreen('main')}
+          onMessageSent={(conversationId, text) =>
+            setLastMessageEvent({ conversationId, text, timestamp: Date.now() })
+          }
         />
       </MobileFrame>
     );
@@ -283,6 +291,7 @@ const MainNavigator: React.FC = () => {
                   setCurrentScreen('chat_detail');
                 }}
                 onOpenMap={() => setCurrentScreen('maps')}
+                lastMessageEvent={lastMessageEvent}
               />
             </View>
           )}
