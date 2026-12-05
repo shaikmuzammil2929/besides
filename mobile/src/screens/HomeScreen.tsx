@@ -36,6 +36,7 @@ import { CommentsModal } from './CommentsModal';
 import { VideoCommentsModal } from './VideoCommentsModal';
 import { NewReplyModal } from './NewReplyModal';
 import { MOCK_DECK_REELS } from '../services/mockData';
+import { fetchLiveFeed, getSyncSocket } from '../services/api';
 
 const { height: WINDOW_HEIGHT, width: WINDOW_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = 275;
@@ -105,8 +106,62 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   // Top header tab: 'following' | 'for_you'
   const [activeTab, setActiveTab] = useState<'following' | 'for_you'>('for_you');
 
-  // Reels feed data (15 reels)
+  // Reels feed data (live from backend + fallback INITIAL_REELS)
   const [videos, setVideos] = useState<any[]>(INITIAL_REELS);
+
+  useEffect(() => {
+    const syncHomeFeed = async () => {
+      try {
+        const live = await fetchLiveFeed(activeTab);
+        if (Array.isArray(live) && live.length > 0) {
+          const mapped = live.map((v: any, idx: number) => ({
+            id: v.id,
+            user: {
+              id: v.user?.id || 'official',
+              username: v.user?.username || 'besides',
+              fullName: v.user?.fullName || 'Besides Official',
+              avatarUrl:
+                v.user?.profile?.avatarUrl ||
+                'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=300',
+            },
+            videoUrl: v.videoUrl,
+            thumbnailUrl:
+              v.thumbnailUrl ||
+              (v.mediaType === 'image'
+                ? v.videoUrl
+                : 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800'),
+            caption: v.caption || '',
+            music: { title: 'Original Audio', artist: v.user?.username || 'besides' },
+            likeCount: v.likeCount || 0,
+            commentCount: v.commentCount || 0,
+            shareCount: v.shareCount || 0,
+            countLabel: `${idx + 1}/${live.length}`,
+            isLiked: Boolean(v.isLiked),
+            isFollowing: Boolean(v.isFollowing),
+          }));
+          setVideos([...mapped, ...INITIAL_REELS.filter((m) => !mapped.some((r: any) => r.id === m.id))]);
+        }
+      } catch {
+        // Keep INITIAL_REELS fallback if backend offline
+      }
+    };
+
+    syncHomeFeed();
+    const interval = setInterval(syncHomeFeed, 5000);
+    let socket: any;
+    try {
+      socket = getSyncSocket();
+      socket.on('admin:content_updated', syncHomeFeed);
+    } catch {}
+    const onFocus = () => syncHomeFeed();
+    if (typeof window !== 'undefined') window.addEventListener('focus', onFocus);
+
+    return () => {
+      clearInterval(interval);
+      if (socket) socket.off('admin:content_updated', syncHomeFeed);
+      if (typeof window !== 'undefined') window.removeEventListener('focus', onFocus);
+    };
+  }, [activeTab]);
 
   // Current active index in full-screen vertical feed
   const [currentIndex, setCurrentIndex] = useState(0);
