@@ -16,6 +16,7 @@ import exploreRoutes from './routes/explore.routes';
 import musicRoutes from './routes/music.routes';
 import storiesRoutes from './routes/stories.routes';
 import adminRoutes from './routes/admin.routes';
+import notificationsRoutes from './routes/notifications.routes';
 import { setupSocketHandlers } from './sockets/chat.socket';
 
 dotenv.config();
@@ -71,6 +72,7 @@ app.use('/api/explore', exploreRoutes);
 app.use('/api/music', musicRoutes);
 app.use('/api/stories', storiesRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationsRoutes);
 
 // Setup WebSockets
 setupSocketHandlers(io);

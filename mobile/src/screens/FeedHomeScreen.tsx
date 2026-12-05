@@ -28,7 +28,7 @@ import {
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { MOCK_STORIES, MOCK_SUGGESTED_USERS, MOCK_POSTS } from '../services/mockData';
-import { fetchLiveFeed, fetchLiveStories, getSyncSocket } from '../services/api';
+import api, { fetchLiveFeed, fetchLiveStories, getSyncSocket } from '../services/api';
 import { CommentsModal } from './CommentsModal';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -152,17 +152,20 @@ export const FeedHomeScreen: React.FC<FeedHomeScreenProps> = ({
     };
   }, [syncLiveContent]);
 
-  const toggleFollowSuggested = (id: string) => {
+  const toggleFollowSuggested = async (id: string) => {
     setSuggestedUsers((prev) =>
       prev.map((u) => (u.id === id ? { ...u, isFollowing: !u.isFollowing } : u))
     );
+    try {
+      await api.post(`/users/${id}/follow`);
+    } catch {}
   };
 
   const removeSuggested = (id: string) => {
     setSuggestedUsers((prev) => prev.filter((u) => u.id !== id));
   };
 
-  const toggleLikePost = (id: string) => {
+  const toggleLikePost = async (id: string) => {
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id === id) {
@@ -176,6 +179,9 @@ export const FeedHomeScreen: React.FC<FeedHomeScreenProps> = ({
         return p;
       })
     );
+    try {
+      await api.post(`/likes/${id}`);
+    } catch {}
   };
 
   return (
