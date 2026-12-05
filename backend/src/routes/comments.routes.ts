@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import prisma from '../prisma';
 import { authenticateToken, AuthenticatedRequest } from '../middleware/auth';
 import { upload } from '../utils/upload';
+import { uploadFileToStorage } from '../utils/s3';
 
 const router = Router();
 
@@ -115,7 +116,7 @@ router.post('/:commentId/video-reply', authenticateToken, upload.single('video')
     let thumbnailUrl = req.body.thumbnailUrl;
 
     if (req.file) {
-      videoUrl = `${process.env.BASE_URL || 'http://localhost:5000'}/uploads/${req.file.filename}`;
+      videoUrl = await uploadFileToStorage(req.file, 'videos');
     }
 
     if (!videoUrl) {

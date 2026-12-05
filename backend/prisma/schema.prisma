@@ -12,7 +12,10 @@ model User {
   fullName        String
   username        String           @unique
   email           String           @unique
+  phone           String?          @unique
   passwordHash    String
+  role            String           @default("user") // "user" | "admin"
+  status          String           @default("active") // "active" | "suspended" | "blocked"
   isVerified      Boolean          @default(false)
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
@@ -21,9 +24,14 @@ model User {
   voiceBio        VoiceBio?
   videos          Video[]
   likes           VideoLike[]
+  saves           SavedVideo[]
   comments        Comment[]
   videoReplies    VideoReply[]
   views           VideoView[]
+  stories         Story[]
+  storyViews      StoryView[]
+  notifications   Notification[]   @relation("NotificationRecipient")
+  actedNotifs     Notification[]   @relation("NotificationActor")
   
   followers       Follow[]         @relation("FollowingUsers")
   following       Follow[]         @relation("FollowerUsers")
@@ -65,6 +73,10 @@ model Video {
   videoUrl     String
   thumbnailUrl String?
   caption      String?
+  category     String?
+  mediaType    String        @default("video") // "video" | "image"
+  status       String        @default("published") // "published" | "restricted" | "removed"
+  isFeatured   Boolean       @default(false)
   duration     Float?
   viewCount    Int           @default(0)
   likeCount    Int           @default(0)
@@ -75,6 +87,7 @@ model Video {
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   likes        VideoLike[]
+  saves        SavedVideo[]
   comments     Comment[]
   views        VideoView[]
   hashtags     VideoHashtag[]
@@ -232,4 +245,57 @@ model SearchHistory {
   createdAt DateTime @default(now())
 
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Story {
+  id         String      @id @default(uuid())
+  userId     String
+  mediaUrl   String
+  mediaType  String      @default("image") // "image" | "video"
+  caption    String?
+  isFeatured Boolean     @default(false)
+  expiresAt  DateTime
+  createdAt  DateTime    @default(now())
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  views      StoryView[]
+}
+
+model StoryView {
+  id        String   @id @default(uuid())
+  storyId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  story     Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, userId])
+}
+
+model SavedVideo {
+  id        String   @id @default(uuid())
+  userId    String
+  videoId   String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  video     Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, videoId])
+}
+
+model Notification {
+  id          String   @id @default(uuid())
+  userId      String
+  actorId     String?
+  type        String   // "like" | "comment" | "follow" | "admin_announcement" | "message"
+  title       String
+  body        String
+  referenceId String?
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user        User     @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor       User?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
 }

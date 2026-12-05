@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -28,6 +28,7 @@ import {
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { MOCK_STORIES, MOCK_SUGGESTED_USERS, MOCK_POSTS } from '../services/mockData';
+import { fetchLiveFeed, fetchLiveStories, getSyncSocket } from '../services/api';
 import { CommentsModal } from './CommentsModal';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -54,8 +55,102 @@ export const FeedHomeScreen: React.FC<FeedHomeScreenProps> = ({
 
   const [activeFilter, setActiveFilter] = useState<'for_you' | 'following' | 'trending' | 'nearby'>('for_you');
   const [suggestedUsers, setSuggestedUsers] = useState(MOCK_SUGGESTED_USERS);
-  const [posts, setPosts] = useState(MOCK_POSTS);
+  const [stories, setStories] = useState<any[]>(MOCK_STORIES);
+  const [posts, setPosts] = useState<any[]>(MOCK_POSTS);
   const [selectedPostForComments, setSelectedPostForComments] = useState<any | null>(null);
+
+  const syncLiveContent = useCallback(async () => {
+    try {
+      const [liveVideos, liveStories] = await Promise.all([
+        fetchLiveFeed(activeFilter === 'following' ? 'following' : 'for_you'),
+        fetchLiveStories(),
+      ]);
+
+      if (Array.isArray(liveVideos) && liveVideos.length > 0) {
+        const mappedPosts = liveVideos.map((v: any) => {
+          const resolvedImage =
+            v.mediaType === 'image'
+              ? v.videoUrl
+              : v.thumbnailUrl || 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800';
+          return {
+            id: v.id,
+            user: {
+              id: v.user?.id || 'official',
+              username: v.user?.username || 'besides',
+              fullName: v.user?.fullName || 'Besides Official',
+              avatarUrl:
+                v.user?.profile?.avatarUrl ||
+                'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=300',
+              isVerified: Boolean(v.user?.isVerified),
+            },
+            caption: v.caption || '',
+            mediaType: v.mediaType || 'video',
+            imageUrl: resolvedImage,
+            mediaUrl: resolvedImage,
+            videoUrl: v.videoUrl,
+            thumbnailUrl: v.thumbnailUrl,
+            likeCount: v.likeCount || 0,
+            commentCount: v.commentCount || 0,
+            shareCount: v.shareCount || 0,
+            isLiked: Boolean(v.isLiked),
+            isSaved: false,
+            timeAgo: v.createdAt ? new Date(v.createdAt).toLocaleDateString() : 'Just now',
+            createdAt: v.createdAt ? new Date(v.createdAt).toLocaleDateString() : 'Just now',
+            location: v.category || 'Besides Live',
+          };
+        });
+        setPosts([...mappedPosts, ...MOCK_POSTS.filter((m) => !mappedPosts.some((p: any) => p.id === m.id))]);
+      }
+
+      if (Array.isArray(liveStories) && liveStories.length > 0) {
+        const mappedStories = liveStories.map((s: any) => ({
+          id: s.id,
+          username: s.user?.username || 'besides',
+          avatarUrl:
+            s.user?.profile?.avatarUrl ||
+            s.mediaUrl ||
+            'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=300',
+          mediaUrl: s.mediaUrl,
+          caption: s.caption,
+          isUser: false,
+          hasStory: true,
+          hasUnseen: true,
+        }));
+        const yourStory = MOCK_STORIES.find((s) => s.isUser);
+        setStories([
+          ...(yourStory ? [yourStory] : []),
+          ...mappedStories,
+          ...MOCK_STORIES.filter((s) => !s.isUser),
+        ]);
+      }
+    } catch {
+      // Keep fallback data if backend is offline
+    }
+  }, [activeFilter]);
+
+  useEffect(() => {
+    syncLiveContent();
+    const interval = setInterval(syncLiveContent, 5000);
+
+    let socket: any;
+    try {
+      socket = getSyncSocket();
+      socket.on('admin:content_updated', syncLiveContent);
+    } catch {}
+
+    const handleFocus = () => syncLiveContent();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleFocus);
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (socket) socket.off('admin:content_updated', syncLiveContent);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleFocus);
+      }
+    };
+  }, [syncLiveContent]);
 
   const toggleFollowSuggested = (id: string) => {
     setSuggestedUsers((prev) =>
@@ -124,7 +219,7 @@ export const FeedHomeScreen: React.FC<FeedHomeScreenProps> = ({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.storiesContainer}
         >
-          {MOCK_STORIES.map((item) => (
+          {stories.map((item) => (
             <TouchableOpacity
               key={item.id}
               style={styles.storyItem}

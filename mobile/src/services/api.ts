@@ -1,26 +1,34 @@
 import axios from 'axios';
 import { Platform } from 'react-native';
+import { io, Socket } from 'socket.io-client';
 
-// On Web/Desktop preview: localhost:5000. On Android emulator: 10.0.2.2:5000. On physical device: LAN IP.
-export const API_BASE_URL = Platform.select({
-  android: 'http://10.0.2.2:5000/api',
-  default: 'http://localhost:5000/api',
-});
+const ENV_API_URL =
+  typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL
+    ? process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, '')
+    : null;
 
-export const SOCKET_URL = Platform.select({
-  android: 'http://10.0.2.2:5000',
-  default: 'http://localhost:5000',
-});
+// On Web/Desktop preview: EXPO_PUBLIC_API_URL or localhost:5000. On Android emulator: 10.0.2.2:5000.
+export const API_BASE_URL =
+  ENV_API_URL ||
+  Platform.select({
+    android: 'http://10.0.2.2:5000/api',
+    default: 'http://localhost:5000/api',
+  }) ||
+  'http://localhost:5000/api';
+
+export const SOCKET_URL = API_BASE_URL.replace(/\/api$/, '');
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
+    'Cache-Control': 'no-cache',
   },
 });
 
 let storedToken: string | null = null;
+let storedAdminKey: string = 'Beside@2026';
 
 export const setAuthToken = (token: string | null) => {
   storedToken = token;
@@ -32,5 +40,138 @@ export const setAuthToken = (token: string | null) => {
 };
 
 export const getAuthToken = () => storedToken;
+
+export const setAdminPasskey = (key: string) => {
+  storedAdminKey = key || 'Beside@2026';
+};
+
+let socketInstance: Socket | null = null;
+
+export const getSyncSocket = (): Socket => {
+  if (!socketInstance) {
+    socketInstance = io(SOCKET_URL, {
+      transports: ['websocket', 'polling'],
+      autoConnect: true,
+    });
+  }
+  return socketInstance;
+};
+
+// ==================== PUBLIC FEED & STORIES ====================
+export const fetchLiveFeed = async (type: 'for_you' | 'following' = 'for_you') => {
+  const res = await api.get(`/videos/feed`, {
+    params: { type, limit: 30, _t: Date.now() },
+  });
+  return res.data?.videos || [];
+};
+
+export const fetchLiveStories = async () => {
+  const res = await api.get(`/stories`, {
+    params: { _t: Date.now() },
+  });
+  return res.data?.stories || [];
+};
+
+// ==================== ADMIN REAL-TIME SYNC API ====================
+const adminHeaders = () => ({
+  'X-Admin-Key': storedAdminKey,
+});
+
+export const adminApi = {
+  getOverview: async () => {
+    const res = await api.get('/admin/overview', { headers: adminHeaders(), params: { _t: Date.now() } });
+    return res.data?.stats;
+  },
+  getUsers: async () => {
+    const res = await api.get('/admin/users', { headers: adminHeaders(), params: { _t: Date.now() } });
+    return res.data?.users || [];
+  },
+  updateUser: async (id: string, data: { status?: string; isVerified?: boolean; role?: string }) => {
+    const res = await api.patch(`/admin/users/${id}`, data, { headers: adminHeaders() });
+    return res.data?.user;
+  },
+  getVideos: async () => {
+    const res = await api.get('/admin/videos', { headers: adminHeaders(), params: { _t: Date.now() } });
+    return res.data?.videos || [];
+  },
+  createVideo: async (payload: {
+    caption: string;
+    category?: string;
+    hashtags?: string;
+    mediaType?: 'video' | 'image';
+    isFeatured?: boolean;
+    videoUrl?: string;
+    thumbnailUrl?: string;
+    videoFile?: File | null;
+    thumbnailFile?: File | null;
+  }) => {
+    if (payload.videoFile || payload.thumbnailFile) {
+      const formData = new FormData();
+      formData.append('caption', payload.caption);
+      if (payload.category) formData.append('category', payload.category);
+      if (payload.hashtags) formData.append('hashtags', payload.hashtags);
+      if (payload.mediaType) formData.append('mediaType', payload.mediaType);
+      formData.append('isFeatured', String(Boolean(payload.isFeatured)));
+      if (payload.videoUrl) formData.append('videoUrl', payload.videoUrl);
+      if (payload.thumbnailUrl) formData.append('thumbnailUrl', payload.thumbnailUrl);
+      if (payload.videoFile) formData.append('video', payload.videoFile);
+      if (payload.thumbnailFile) formData.append('thumbnail', payload.thumbnailFile);
+
+      const res = await api.post('/admin/videos', formData, {
+        headers: {
+          ...adminHeaders(),
+          'Content-Type': 'multipart/form-data',
+        },
+        timeout: 120000,
+      });
+      return res.data?.video;
+    }
+
+    const res = await api.post('/admin/videos', payload, { headers: adminHeaders() });
+    return res.data?.video;
+  },
+  updateVideo: async (
+    id: string,
+    data: { caption?: string; category?: string; status?: string; isFeatured?: boolean }
+  ) => {
+    const res = await api.patch(`/admin/videos/${id}`, data, { headers: adminHeaders() });
+    return res.data?.video;
+  },
+  deleteVideo: async (id: string) => {
+    const res = await api.delete(`/admin/videos/${id}`, { headers: adminHeaders() });
+    return res.data;
+  },
+  getStories: async () => {
+    const res = await api.get('/admin/stories', { headers: adminHeaders(), params: { _t: Date.now() } });
+    return res.data?.stories || [];
+  },
+  createStory: async (payload: {
+    caption?: string;
+    mediaType?: 'image' | 'video';
+    mediaUrl?: string;
+    mediaFile?: File | null;
+  }) => {
+    if (payload.mediaFile) {
+      const formData = new FormData();
+      if (payload.caption) formData.append('caption', payload.caption);
+      if (payload.mediaType) formData.append('mediaType', payload.mediaType);
+      formData.append('media', payload.mediaFile);
+      const res = await api.post('/admin/stories', formData, {
+        headers: {
+          ...adminHeaders(),
+          'Content-Type': 'multipart/form-data',
+        },
+        timeout: 60000,
+      });
+      return res.data?.story;
+    }
+    const res = await api.post('/admin/stories', payload, { headers: adminHeaders() });
+    return res.data?.story;
+  },
+  deleteStory: async (id: string) => {
+    const res = await api.delete(`/admin/stories/${id}`, { headers: adminHeaders() });
+    return res.data;
+  },
+};
 
 export default api;

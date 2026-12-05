@@ -19,6 +19,7 @@ backend/prisma/*.db-journal
 .env
 *.env
 *.env.local
+*.pem
 
 # Temp & logs
 .chrome_temp/

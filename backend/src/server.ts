@@ -14,6 +14,8 @@ import mapsRoutes from './routes/maps.routes';
 import chatRoutes from './routes/chat.routes';
 import exploreRoutes from './routes/explore.routes';
 import musicRoutes from './routes/music.routes';
+import storiesRoutes from './routes/stories.routes';
+import adminRoutes from './routes/admin.routes';
 import { setupSocketHandlers } from './sockets/chat.socket';
 
 dotenv.config();
@@ -28,8 +30,20 @@ const io = new Server(server, {
 });
 
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+app.locals.io = io;
+
+// Prevent stale caching on dynamic feed, stories, explore, and admin endpoints
+app.use(['/api/videos/feed', '/api/stories', '/api/admin', '/api/explore'], (req, res, next) => {
+  if (req.method === 'GET') {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
+  next();
+});
 
 // Serve uploaded media
 const uploadsPath = path.resolve(process.env.UPLOAD_DIR || './uploads');
@@ -55,6 +69,8 @@ app.use('/api/maps', mapsRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/explore', exploreRoutes);
 app.use('/api/music', musicRoutes);
+app.use('/api/stories', storiesRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Setup WebSockets
 setupSocketHandlers(io);

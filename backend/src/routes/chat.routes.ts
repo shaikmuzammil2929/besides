@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import prisma from '../prisma';
 import { authenticateToken, AuthenticatedRequest } from '../middleware/auth';
 import { upload } from '../utils/upload';
+import { uploadFileToStorage } from '../utils/s3';
 
 const router = Router();
 
@@ -184,7 +185,7 @@ router.post('/groups', authenticateToken, upload.single('avatar'), async (req: A
 
     let avatarUrl = req.body.avatarUrl;
     if (req.file) {
-      avatarUrl = `${process.env.BASE_URL || 'http://localhost:5000'}/uploads/${req.file.filename}`;
+      avatarUrl = await uploadFileToStorage(req.file, 'avatars');
     }
 
     const group = await prisma.conversation.create({
@@ -271,7 +272,7 @@ router.post('/:conversationId/messages', authenticateToken, upload.single('media
 
     let mediaUrl = req.body.mediaUrl;
     if (req.file) {
-      mediaUrl = `${process.env.BASE_URL || 'http://localhost:5000'}/uploads/${req.file.filename}`;
+      mediaUrl = await uploadFileToStorage(req.file, 'chat');
     }
 
     if (!text && !mediaUrl && !videoReferenceId) {

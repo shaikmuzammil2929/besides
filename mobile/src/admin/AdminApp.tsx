@@ -32,6 +32,7 @@ import {
 } from 'lucide-react-native';
 import { darkPalette } from '../theme/colors';
 import { AdminAuthScreen } from './AdminAuthScreen';
+import { adminApi, setAdminPasskey } from '../services/api';
 import {
   AdminNavId,
   INITIAL_USERS,
@@ -45,6 +46,7 @@ import {
   INITIAL_STAFF,
   INITIAL_AUDIT_LOGS,
   UserStatus,
+  AdminUserRecord,
   AdminVideoRecord,
   AdminVoiceBioRecord,
   AdminChatReport,
@@ -119,13 +121,81 @@ export const AdminApp: React.FC<{ onExitToApp?: () => void }> = ({ onExitToApp }
       try {
         const savedEmail = window.localStorage.getItem('besides_admin_email');
         const savedPass = window.localStorage.getItem('besides_admin_temp_pass');
-        if (savedPass) setAdminPassword(savedPass);
+        if (savedPass) {
+          setAdminPassword(savedPass);
+          setAdminPasskey(savedPass);
+        }
         if (savedEmail) setLoggedInAdminEmail(savedEmail);
       } catch {
         // Ignore storage errors
       }
     }
   }, []);
+
+  const syncFromBackend = async () => {
+    try {
+      const [remoteVideos, remoteUsers] = await Promise.all([
+        adminApi.getVideos(),
+        adminApi.getUsers(),
+      ]);
+
+      if (Array.isArray(remoteVideos) && remoteVideos.length > 0) {
+        const mappedVideos: AdminVideoRecord[] = remoteVideos.map((v: any) => ({
+          id: v.id,
+          title: v.caption || 'Untitled',
+          creator: v.user?.fullName || 'Besides Creator',
+          username: v.user?.username || 'besides',
+          thumbnailUrl:
+            v.thumbnailUrl ||
+            (v.mediaType === 'image' ? v.videoUrl : 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=400'),
+          category: v.category || 'General',
+          hashtags: Array.isArray(v.hashtags)
+            ? v.hashtags.map((h: any) => `#${h.hashtag?.name || h}`)
+            : [],
+          duration: v.duration ? `0:${Math.round(v.duration)}` : '0:15',
+          views: v.viewCount || 0,
+          likes: v.likeCount || 0,
+          comments: v.commentCount || 0,
+          replies: 0,
+          shares: v.shareCount || 0,
+          completionRate: 85,
+          status: (v.status as AdminVideoRecord['status']) || 'published',
+          uploadedAt: v.createdAt ? new Date(v.createdAt).toLocaleDateString() : 'Just now',
+        }));
+        setVideos(mappedVideos);
+      }
+
+      if (Array.isArray(remoteUsers) && remoteUsers.length > 0) {
+        const mappedUsers: AdminUserRecord[] = remoteUsers.map((u: any) => ({
+          id: u.id,
+          fullName: u.fullName,
+          username: u.username,
+          email: u.email,
+          avatarUrl: u.profile?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300',
+          status: (u.status as UserStatus) || 'active',
+          isVerified: Boolean(u.isVerified),
+          isReported: false,
+          isFakeSuspect: false,
+          audience: u._count?.followers || 0,
+          interests: u._count?.following || 0,
+          moments: u._count?.videos || 0,
+          replies: u._count?.comments || 0,
+          joinedAt: u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'Today',
+          lastActive: 'Active',
+          location: 'Global',
+        }));
+        setUsers(mappedUsers);
+      }
+    } catch {
+      // Backend offline or unreachable; keep local state
+    }
+  };
+
+  useEffect(() => {
+    if (loggedInAdminEmail) {
+      syncFromBackend();
+    }
+  }, [loggedInAdminEmail]);
 
   const addAudit = (action: string, target: string) => {
     setAuditLogs((prev) => [
@@ -324,9 +394,12 @@ export const AdminApp: React.FC<{ onExitToApp?: () => void }> = ({ onExitToApp }
           {activeNav === 'users' && (
             <UsersView
               users={users}
-              onUpdateStatus={(userId: string, status: UserStatus) => {
+              onUpdateStatus={async (userId: string, status: UserStatus) => {
                 setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, status } : u)));
                 addAudit(`Changed user status to ${status}`, userId);
+                try {
+                  await adminApi.updateUser(userId, { status });
+                } catch {}
               }}
             />
           )}
@@ -334,15 +407,77 @@ export const AdminApp: React.FC<{ onExitToApp?: () => void }> = ({ onExitToApp }
           {activeNav === 'videos' && (
             <VideosView
               videos={videos}
-              onUpdateVideoStatus={(id: string, status: AdminVideoRecord['status']) => {
+              onUpdateVideoStatus={async (id: string, status: AdminVideoRecord['status']) => {
                 setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, status } : v)));
                 addAudit(`Updated video status to ${status}`, id);
+                try {
+                  await adminApi.updateVideo(id, { status });
+                } catch {}
               }}
-              onEditVideoMeta={(id: string, title: string, category: string, hashtags: string[]) => {
+              onEditVideoMeta={async (id: string, title: string, category: string, hashtags: string[]) => {
                 setVideos((prev) =>
                   prev.map((v) => (v.id === id ? { ...v, title, category, hashtags } : v))
                 );
                 addAudit('Updated video metadata', id);
+                try {
+                  await adminApi.updateVideo(id, { caption: title, category });
+                } catch {}
+              }}
+              onCreateContent={async (payload) => {
+                if (payload.kind === 'story') {
+                  await adminApi.createStory({
+                    caption: payload.caption,
+                    mediaType: payload.mediaFile?.type?.startsWith('video') ? 'video' : 'image',
+                    mediaUrl: payload.mediaUrl || undefined,
+                    mediaFile: payload.mediaFile || null,
+                  });
+                  addAudit('Published live 24h story', payload.caption);
+                } else {
+                  const created = await adminApi.createVideo({
+                    caption: payload.caption,
+                    category: payload.category,
+                    hashtags: payload.hashtags,
+                    mediaType: payload.kind,
+                    isFeatured: payload.isFeatured,
+                    videoUrl: payload.mediaUrl || undefined,
+                    thumbnailUrl: payload.thumbnailUrl || undefined,
+                    videoFile: payload.mediaFile || null,
+                  });
+                  if (created) {
+                    setVideos((prev) => [
+                      {
+                        id: created.id,
+                        title: created.caption || payload.caption,
+                        creator: created.user?.fullName || 'Besides Official',
+                        username: created.user?.username || 'besides',
+                        thumbnailUrl:
+                          created.thumbnailUrl ||
+                          (payload.kind === 'image' ? created.videoUrl : 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=400'),
+                        category: created.category || payload.category,
+                        hashtags: payload.hashtags.split(/\s+/).filter(Boolean),
+                        duration: '0:15',
+                        views: 0,
+                        likes: 0,
+                        comments: 0,
+                        replies: 0,
+                        shares: 0,
+                        completionRate: 100,
+                        status: 'published',
+                        uploadedAt: 'Just now',
+                      },
+                      ...prev,
+                    ]);
+                  }
+                  addAudit(`Published live ${payload.kind}`, payload.caption);
+                }
+                await syncFromBackend();
+              }}
+              onDeleteVideo={async (id: string) => {
+                setVideos((prev) => prev.filter((v) => v.id !== id));
+                addAudit('Deleted video from live app', id);
+                try {
+                  await adminApi.deleteVideo(id);
+                } catch {}
               }}
             />
           )}

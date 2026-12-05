@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -23,6 +23,7 @@ import {
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { MOCK_VIDEOS } from '../services/mockData';
+import { fetchLiveFeed, getSyncSocket } from '../services/api';
 import { CommentsModal } from './CommentsModal';
 
 interface ReelsScreenProps {
@@ -38,6 +39,54 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({ onOpenChat, onOpenProf
   const [isMuted, setIsMuted] = useState(true);
   const [selectedVideoForComments, setSelectedVideoForComments] = useState<any | null>(null);
   const [containerHeight, setContainerHeight] = useState<number>(0);
+
+  const syncReels = useCallback(async () => {
+    try {
+      const liveVideos = await fetchLiveFeed(activeTab);
+      if (Array.isArray(liveVideos) && liveVideos.length > 0) {
+        const mapped = liveVideos
+          .filter((v: any) => v.mediaType !== 'image')
+          .map((v: any) => ({
+            id: v.id,
+            videoUrl: v.videoUrl,
+            thumbnailUrl:
+              v.thumbnailUrl || 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800',
+            caption: v.caption || '',
+            likeCount: v.likeCount || 0,
+            commentCount: v.commentCount || 0,
+            shareCount: v.shareCount || 0,
+            isLiked: Boolean(v.isLiked),
+            isFollowing: Boolean(v.isFollowing),
+            user: {
+              id: v.user?.id || 'official',
+              username: v.user?.username || 'besides',
+              fullName: v.user?.fullName || 'Besides Official',
+              avatarUrl:
+                v.user?.profile?.avatarUrl ||
+                'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=300',
+            },
+            music: { title: 'Original Audio', artist: v.user?.username || 'besides' },
+          }));
+        setVideos([...mapped, ...MOCK_VIDEOS.filter((m) => !mapped.some((r: any) => r.id === m.id))]);
+      }
+    } catch {
+      // Fallback to MOCK_VIDEOS if backend offline
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    syncReels();
+    const interval = setInterval(syncReels, 5000);
+    let socket: any;
+    try {
+      socket = getSyncSocket();
+      socket.on('admin:content_updated', syncReels);
+    } catch {}
+    return () => {
+      clearInterval(interval);
+      if (socket) socket.off('admin:content_updated', syncReels);
+    };
+  }, [syncReels]);
 
   const toggleLike = (videoId: string, index: number) => {
     setVideos((prev) => {

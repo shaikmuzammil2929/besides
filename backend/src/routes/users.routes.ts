@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
 import { authenticateToken, AuthenticatedRequest } from '../middleware/auth';
 import { upload } from '../utils/upload';
+import { uploadFileToStorage } from '../utils/s3';
 
 const router = Router();
 
@@ -76,7 +77,7 @@ router.put('/profile', authenticateToken, upload.single('avatar'), async (req: A
     let avatarUrl = req.body.avatarUrl;
 
     if (req.file) {
-      avatarUrl = `${process.env.BASE_URL || 'http://localhost:5000'}/uploads/${req.file.filename}`;
+      avatarUrl = await uploadFileToStorage(req.file, 'avatars');
     }
 
     if (fullName) {
@@ -123,7 +124,7 @@ router.post('/voice-bio', authenticateToken, upload.single('audio'), async (req:
 
     let audioUrl = req.body.audioUrl;
     if (req.file) {
-      audioUrl = `${process.env.BASE_URL || 'http://localhost:5000'}/uploads/${req.file.filename}`;
+      audioUrl = await uploadFileToStorage(req.file, 'voice');
     }
 
     if (!audioUrl) {

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import prisma from '../prisma';
 import { authenticateToken, AuthenticatedRequest } from '../middleware/auth';
 import { upload } from '../utils/upload';
+import { uploadFileToStorage, createPresignedUploadUrl } from '../utils/s3';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ router.get('/feed', async (req: AuthenticatedRequest, res: Response) => {
     const page = parseInt(req.query.page as string) || 1;
     const skip = (page - 1) * limit;
 
-    let whereClause: any = {};
+    let whereClause: any = { status: 'published' };
 
     if (feedType === 'following' && currentUserId) {
       const following = await prisma.follow.findMany({
@@ -22,14 +23,16 @@ router.get('/feed', async (req: AuthenticatedRequest, res: Response) => {
         select: { followingId: true },
       });
       const followingIds = following.map((f) => f.followingId);
-      whereClause = { userId: { in: followingIds } };
+      whereClause = { userId: { in: followingIds }, status: 'published' };
     }
 
     const videos = await prisma.video.findMany({
       where: whereClause,
       take: limit,
       skip,
-      orderBy: feedType === 'following' ? { createdAt: 'desc' } : [{ likeCount: 'desc' }, { createdAt: 'desc' }],
+      orderBy: feedType === 'following'
+        ? { createdAt: 'desc' }
+        : [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
       include: {
         user: {
           select: {
@@ -77,6 +80,9 @@ router.get('/feed', async (req: AuthenticatedRequest, res: Response) => {
       videoUrl: v.videoUrl,
       thumbnailUrl: v.thumbnailUrl,
       caption: v.caption,
+      category: v.category,
+      mediaType: v.mediaType,
+      isFeatured: v.isFeatured,
       duration: v.duration,
       viewCount: v.viewCount,
       likeCount: v.likeCount,
@@ -106,13 +112,12 @@ router.post('/upload', authenticateToken, upload.fields([{ name: 'video', maxCou
     let thumbnailUrl = req.body.thumbnailUrl;
 
     const files = req.files as { [fieldname: string]: Express.Multer.File[] };
-    const baseUrl = process.env.BASE_URL || 'http://localhost:5000';
 
     if (files?.video?.[0]) {
-      videoUrl = `${baseUrl}/uploads/${files.video[0].filename}`;
+      videoUrl = await uploadFileToStorage(files.video[0], 'videos');
     }
     if (files?.thumbnail?.[0]) {
-      thumbnailUrl = `${baseUrl}/uploads/${files.thumbnail[0].filename}`;
+      thumbnailUrl = await uploadFileToStorage(files.thumbnail[0], 'thumbnails');
     }
 
     if (!videoUrl) {

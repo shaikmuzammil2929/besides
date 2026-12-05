@@ -28,6 +28,8 @@ import {
   Hash,
   X,
   Edit3,
+  Plus,
+  Upload,
 } from 'lucide-react-native';
 import { darkPalette } from '../theme/colors';
 import { adminStyles, statusColors } from './adminStyles';
@@ -426,12 +428,67 @@ export const VideosView: React.FC<{
   videos: AdminVideoRecord[];
   onUpdateVideoStatus: (id: string, status: AdminVideoRecord['status']) => void;
   onEditVideoMeta: (id: string, title: string, category: string, hashtags: string[]) => void;
-}> = ({ videos, onUpdateVideoStatus, onEditVideoMeta }) => {
+  onCreateContent?: (payload: {
+    kind: 'video' | 'image' | 'story';
+    caption: string;
+    category: string;
+    hashtags: string;
+    mediaUrl: string;
+    thumbnailUrl: string;
+    isFeatured: boolean;
+    mediaFile?: File | null;
+  }) => Promise<void>;
+  onDeleteVideo?: (id: string) => void;
+}> = ({ videos, onUpdateVideoStatus, onEditVideoMeta, onCreateContent, onDeleteVideo }) => {
   const [filter, setFilter] = useState<'all' | 'published' | 'reported' | 'restricted' | 'removed'>('all');
   const [editingVideo, setEditingVideo] = useState<AdminVideoRecord | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editCategory, setEditCategory] = useState('');
   const [editTags, setEditTags] = useState('');
+
+  // Create / Publish to Live App modal state
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newKind, setNewKind] = useState<'video' | 'image' | 'story'>('video');
+  const [newCaption, setNewCaption] = useState('');
+  const [newCategory, setNewCategory] = useState('Featured');
+  const [newHashtags, setNewHashtags] = useState('#besides #trending');
+  const [newMediaUrl, setNewMediaUrl] = useState('');
+  const [newThumbUrl, setNewThumbUrl] = useState('');
+  const [newFeatured, setNewFeatured] = useState(true);
+  const [newFile, setNewFile] = useState<File | null>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+
+  const handlePublish = async () => {
+    if (!onCreateContent) return;
+    if (!newMediaUrl.trim() && !newFile) {
+      setPublishError('Please select a file or paste a media URL.');
+      return;
+    }
+    setPublishError(null);
+    setIsPublishing(true);
+    try {
+      await onCreateContent({
+        kind: newKind,
+        caption: newCaption.trim() || 'Published from Besides Admin',
+        category: newCategory.trim() || 'Featured',
+        hashtags: newHashtags,
+        mediaUrl: newMediaUrl.trim(),
+        thumbnailUrl: newThumbUrl.trim(),
+        isFeatured: newFeatured,
+        mediaFile: newFile,
+      });
+      setShowCreateModal(false);
+      setNewCaption('');
+      setNewMediaUrl('');
+      setNewThumbUrl('');
+      setNewFile(null);
+    } catch (err: any) {
+      setPublishError(err?.response?.data?.message || err?.message || 'Failed to publish');
+    } finally {
+      setIsPublishing(false);
+    }
+  };
 
   const filtered = videos.filter((v) => (filter === 'all' ? true : v.status === filter));
 
@@ -459,9 +516,18 @@ export const VideosView: React.FC<{
         <View>
           <Text style={adminStyles.sectionTitle}>Videos & Moments Management</Text>
           <Text style={adminStyles.sectionSubtitle}>
-            Moderate uploaded videos, video replies, captions, hashtags, categories & engagement stats
+            Publish directly to AWS S3 & sync live to the main website, or moderate existing items
           </Text>
         </View>
+        {onCreateContent && (
+          <TouchableOpacity
+            style={adminStyles.primarySmallBtn}
+            onPress={() => setShowCreateModal(true)}
+          >
+            <Plus size={14} color="#FFFFFF" />
+            <Text style={adminStyles.smallBtnText}>Publish to Live App</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <View style={adminStyles.filterBar}>
@@ -522,7 +588,10 @@ export const VideosView: React.FC<{
                   </TouchableOpacity>
                 )}
                 {v.status !== 'removed' && (
-                  <TouchableOpacity style={adminStyles.smallBtn} onPress={() => onUpdateVideoStatus(v.id, 'removed')}>
+                  <TouchableOpacity
+                    style={adminStyles.smallBtn}
+                    onPress={() => (onDeleteVideo ? onDeleteVideo(v.id) : onUpdateVideoStatus(v.id, 'removed'))}
+                  >
                     <Trash2 size={13} color="#F87171" />
                     <Text style={adminStyles.smallBtnText}>Remove</Text>
                   </TouchableOpacity>
@@ -532,6 +601,112 @@ export const VideosView: React.FC<{
           );
         })}
       </View>
+
+      {showCreateModal && (
+        <View style={adminStyles.modalOverlay}>
+          <View style={adminStyles.modalBox}>
+            <Text style={adminStyles.panelTitle}>Publish Live to Main Website</Text>
+            <Text style={{ color: darkPalette.textMuted, fontSize: 12, marginBottom: 12 }}>
+              Uploads media to AWS S3 and syncs immediately to the Main App feed, Reels, or Stories.
+            </Text>
+
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+              {([
+                { id: 'video', label: 'Reel / Video' },
+                { id: 'image', label: 'Feed Post' },
+                { id: 'story', label: '24h Story' },
+              ] as const).map((k) => (
+                <TouchableOpacity
+                  key={k.id}
+                  onPress={() => setNewKind(k.id)}
+                  style={[adminStyles.chipBtn, newKind === k.id && adminStyles.chipBtnActive]}
+                >
+                  <Text style={[adminStyles.chipText, newKind === k.id && adminStyles.chipTextActive]}>
+                    {k.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={adminStyles.inputLabel}>Upload File (S3) or Paste Media URL</Text>
+            {typeof document !== 'undefined' && (
+              <View style={{ marginBottom: 8 }}>
+                <input
+                  type="file"
+                  accept={newKind === 'image' ? 'image/*' : 'video/*,image/*'}
+                  onChange={(e: any) => setNewFile(e.target?.files?.[0] || null)}
+                  style={{ color: '#FFFFFF', fontSize: 12 }}
+                />
+              </View>
+            )}
+            <TextInput
+              style={adminStyles.textInputBox}
+              placeholder="https://... (optional if uploading file above)"
+              placeholderTextColor={darkPalette.textMuted}
+              value={newMediaUrl}
+              onChangeText={setNewMediaUrl}
+            />
+
+            {newKind !== 'story' && (
+              <>
+                <Text style={adminStyles.inputLabel}>Thumbnail URL (optional)</Text>
+                <TextInput
+                  style={adminStyles.textInputBox}
+                  placeholder="https://..."
+                  placeholderTextColor={darkPalette.textMuted}
+                  value={newThumbUrl}
+                  onChangeText={setNewThumbUrl}
+                />
+              </>
+            )}
+
+            <Text style={adminStyles.inputLabel}>Caption</Text>
+            <TextInput
+              style={adminStyles.textInputBox}
+              placeholder="Write a caption..."
+              placeholderTextColor={darkPalette.textMuted}
+              value={newCaption}
+              onChangeText={setNewCaption}
+            />
+
+            {newKind !== 'story' && (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={adminStyles.inputLabel}>Category</Text>
+                  <TextInput style={adminStyles.textInputBox} value={newCategory} onChangeText={setNewCategory} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={adminStyles.inputLabel}>Hashtags</Text>
+                  <TextInput style={adminStyles.textInputBox} value={newHashtags} onChangeText={setNewHashtags} />
+                </View>
+              </View>
+            )}
+
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 13 }}>Pin as Featured on Main App</Text>
+              <Switch value={newFeatured} onValueChange={setNewFeatured} />
+            </View>
+
+            {publishError && (
+              <Text style={{ color: '#F87171', fontSize: 12, marginTop: 8 }}>{publishError}</Text>
+            )}
+
+            <View style={[adminStyles.actionRow, { marginTop: 18, justifyContent: 'flex-end' }]}>
+              <TouchableOpacity style={adminStyles.smallBtn} onPress={() => setShowCreateModal(false)}>
+                <Text style={adminStyles.smallBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[adminStyles.primarySmallBtn, isPublishing && { opacity: 0.6 }]}
+                onPress={handlePublish}
+                disabled={isPublishing}
+              >
+                <Upload size={13} color="#FFFFFF" />
+                <Text style={adminStyles.smallBtnText}>{isPublishing ? 'Publishing...' : 'Publish Live'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
 
       {editingVideo && (
         <View style={adminStyles.modalOverlay}>
