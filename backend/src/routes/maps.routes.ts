@@ -151,4 +151,67 @@ router.post('/nearby', authenticateToken, async (req: AuthenticatedRequest, res:
   }
 });
 
+// Local Places Discovery (Cafes, Restaurants, Tourist Places, Events)
+router.get('/places', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const lat = parseFloat((req.query.lat as string) || '17.4435');
+    const lng = parseFloat((req.query.lng as string) || '78.3772');
+    const category = ((req.query.category as string) || 'cafe').trim();
+    const query = ((req.query.q as string) || category).trim();
+
+    if (process.env.GOOGLE_MAPS_API_KEY) {
+      const gUrl =
+        `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${lat},${lng}` +
+        `&radius=2000&keyword=${encodeURIComponent(query)}&key=${process.env.GOOGLE_MAPS_API_KEY}`;
+      const gRes = await fetch(gUrl);
+      const gData = (await gRes.json()) as any;
+      const places = (gData.results || []).slice(0, 15).map((p: any) => ({
+        id: p.place_id,
+        name: p.name,
+        category,
+        address: p.vicinity || '',
+        latitude: p.geometry?.location?.lat,
+        longitude: p.geometry?.location?.lng,
+        rating: p.rating || null,
+        distanceMeters:
+          p.geometry?.location?.lat && p.geometry?.location?.lng
+            ? Math.round(calculateDistanceMeters(lat, lng, p.geometry.location.lat, p.geometry.location.lng))
+            : null,
+      }));
+      return res.json({ success: true, source: 'google_places', places });
+    }
+
+    // Free OpenStreetMap Nominatim local discovery fallback
+    const delta = 0.03;
+    const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
+    const osmUrl =
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}` +
+      `&viewbox=${viewbox}&bounded=1&limit=15`;
+    const osmRes = await fetch(osmUrl, {
+      headers: { 'User-Agent': 'BesidesSocialApp/1.0' },
+    });
+    const osmData = (await osmRes.json()) as any[];
+    const places = (Array.isArray(osmData) ? osmData : []).map((p: any) => {
+      const pLat = parseFloat(p.lat);
+      const pLng = parseFloat(p.lon);
+      return {
+        id: String(p.place_id),
+        name: (p.display_name || '').split(',')[0] || query,
+        category,
+        address: p.display_name || '',
+        latitude: pLat,
+        longitude: pLng,
+        rating: null,
+        distanceMeters: Math.round(calculateDistanceMeters(lat, lng, pLat, pLng)),
+      };
+    });
+    places.sort((a, b) => (a.distanceMeters || 0) - (b.distanceMeters || 0));
+
+    return res.json({ success: true, source: 'openstreetmap', places });
+  } catch (error: any) {
+    console.error('Places discovery error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to discover nearby places' });
+  }
+});
+
 export default router;

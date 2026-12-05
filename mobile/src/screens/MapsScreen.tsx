@@ -32,15 +32,25 @@ export const MapsScreen: React.FC<MapsScreenProps> = ({ onBack, onOpenProfile })
   const [selectedUser, setSelectedUser] = useState<any | null>(MOCK_NEARBY_USERS[0]);
   const [loading, setLoading] = useState(false);
 
-  // Fetch nearby users within 300m
+  // Fetch nearby users within 300m using browser/device geolocation when permitted
   const fetchNearby = async () => {
     setLoading(true);
+    let coords = { latitude: 17.4435, longitude: 78.3772 };
+
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      try {
+        coords = await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+            () => resolve(coords),
+            { timeout: 4000 }
+          );
+        });
+      } catch {}
+    }
+
     try {
-      // Base location matching seed data (Hyderabad Tech City: 17.4435, 78.3772)
-      const res = await api.post('/maps/nearby', {
-        latitude: 17.4435,
-        longitude: 78.3772,
-      });
+      const res = await api.post('/maps/nearby', coords);
 
       if (res.data?.success && res.data.nearbyUsers?.length > 0) {
         setNearbyUsers(res.data.nearbyUsers);
