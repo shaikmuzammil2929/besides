@@ -277,7 +277,7 @@ export const AdminStaffView: React.FC<{
           const st = statusColors[m.status] || statusColors.active;
           return (
             <View key={m.id} style={adminStyles.rowItem}>
-              <View style={{ flex: 1, minWidth: 220 }}>
+              <View style={{ flex: 1, minWidth: 180, maxWidth: '100%' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Shield size={14} color={darkPalette.primaryLight} />
                   <Text style={adminStyles.itemTitle}>{m.name}</Text>

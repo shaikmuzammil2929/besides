@@ -339,7 +339,7 @@ export const AdminApp: React.FC<{ onExitToApp?: () => void }> = ({ onExitToApp }
       <View style={styles.mainColumn}>
         {/* Top Navigation Header */}
         <View style={styles.topHeader}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
             {!isDesktop && (
               <TouchableOpacity
                 style={styles.menuBtn}
@@ -348,11 +348,11 @@ export const AdminApp: React.FC<{ onExitToApp?: () => void }> = ({ onExitToApp }
                 <Menu size={20} color="#FFFFFF" />
               </TouchableOpacity>
             )}
-            <View>
-              <Text style={styles.topHeaderTitle}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.topHeaderTitle} numberOfLines={1}>
                 {NAV_ITEMS.find((n) => n.id === activeNav)?.label}
               </Text>
-              <Text style={styles.topHeaderSub}>
+              <Text style={styles.topHeaderSub} numberOfLines={1}>
                 Signed in as {loggedInAdminEmail}
               </Text>
             </View>
@@ -378,7 +378,7 @@ export const AdminApp: React.FC<{ onExitToApp?: () => void }> = ({ onExitToApp }
         {/* Scrollable Active Module View */}
         <ScrollView
           style={styles.contentScroll}
-          contentContainerStyle={styles.contentPadding}
+          contentContainerStyle={[styles.contentPadding, !isDesktop && { padding: 14 }]}
           showsVerticalScrollIndicator={false}
         >
           {activeNav === 'dashboard' && (
@@ -721,11 +721,14 @@ const styles = StyleSheet.create({
   },
   mainColumn: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: darkPalette.background,
   },
   topHeader: {
-    height: 66,
-    paddingHorizontal: 20,
+    height: 64,
+    paddingHorizontal: 14,
+    gap: 10,
     backgroundColor: darkPalette.tabBar,
     borderBottomWidth: 1,
     borderBottomColor: darkPalette.tabBarBorder,

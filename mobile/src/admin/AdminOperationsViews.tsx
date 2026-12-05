@@ -93,7 +93,7 @@ export const ChatManagementView: React.FC<{
           const st = statusColors[cr.status] || statusColors.pending;
           return (
             <View key={cr.id} style={adminStyles.rowItem}>
-              <View style={{ flex: 1, minWidth: 240 }}>
+              <View style={{ flex: 1, minWidth: 200, maxWidth: '100%' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <MessageCircle size={15} color={darkPalette.primaryLight} />
                   <Text style={adminStyles.itemTitle}>
@@ -392,7 +392,7 @@ export const ReportsComplaintsView: React.FC<{
           const st = statusColors[c.status] || statusColors.open;
           return (
             <View key={c.id} style={adminStyles.rowItem}>
-              <View style={{ flex: 1, minWidth: 250 }}>
+              <View style={{ flex: 1, minWidth: 200, maxWidth: '100%' }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Flag size={14} color={darkPalette.primaryLight} />
                   <Text style={adminStyles.itemTitle}>

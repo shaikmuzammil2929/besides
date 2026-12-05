@@ -180,7 +180,7 @@ export const DashboardView: React.FC<{
 
       {/* Growth Chart + Real-time Activity */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
-        <View style={[adminStyles.panelCard, { flex: 2, minWidth: 300 }]}>
+        <View style={[adminStyles.panelCard, { flex: 2, minWidth: 220, maxWidth: '100%' }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
             <View>
               <Text style={adminStyles.panelTitle}>{growthRange} Growth Statistics</Text>
@@ -211,7 +211,7 @@ export const DashboardView: React.FC<{
           </View>
         </View>
 
-        <View style={[adminStyles.panelCard, { flex: 1, minWidth: 260 }]}>
+        <View style={[adminStyles.panelCard, { flex: 1, minWidth: 220, maxWidth: '100%' }]}>
           <Text style={adminStyles.panelTitle}>Real-Time Platform Activity</Text>
           <Text style={adminStyles.panelSubtitle}>Live stream from centralized backend</Text>
 
@@ -513,7 +513,7 @@ export const VideosView: React.FC<{
   return (
     <View>
       <View style={adminStyles.sectionHeader}>
-        <View>
+        <View style={{ flex: 1, minWidth: 200 }}>
           <Text style={adminStyles.sectionTitle}>Videos & Moments Management</Text>
           <Text style={adminStyles.sectionSubtitle}>
             Publish directly to AWS S3 & sync live to the main website, or moderate existing items
@@ -549,7 +549,7 @@ export const VideosView: React.FC<{
           const st = statusColors[v.status] || statusColors.published;
           return (
             <View key={v.id} style={adminStyles.rowItem}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 250 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 200, maxWidth: '100%' }}>
                 <Image source={{ uri: v.thumbnailUrl }} style={adminStyles.thumb} />
                 <View style={{ flex: 1 }}>
                   <Text style={adminStyles.itemTitle}>{v.title}</Text>

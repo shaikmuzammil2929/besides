@@ -12,13 +12,15 @@ export const adminStyles = StyleSheet.create({
   },
   sectionTitle: {
     color: '#FFFFFF',
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
+    flexShrink: 1,
   },
   sectionSubtitle: {
     color: darkPalette.textSecondary,
-    fontSize: 13,
+    fontSize: 12.5,
     marginTop: 2,
+    flexShrink: 1,
   },
   statsGrid: {
     flexDirection: 'row',
@@ -28,13 +30,13 @@ export const adminStyles = StyleSheet.create({
   },
   statCard: {
     flexGrow: 1,
-    flexBasis: 210,
-    minWidth: 185,
+    flexBasis: 150,
+    minWidth: 140,
     backgroundColor: darkPalette.card,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: darkPalette.cardBorder,
-    padding: 16,
+    padding: 14,
   },
   statTopRow: {
     flexDirection: 'row',
@@ -71,8 +73,9 @@ export const adminStyles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: darkPalette.cardBorder,
-    padding: 18,
+    padding: 14,
     marginBottom: 18,
+    overflow: 'hidden',
   },
   panelTitle: {
     color: '#FFFFFF',
@@ -94,7 +97,8 @@ export const adminStyles = StyleSheet.create({
   },
   searchBox: {
     flex: 1,
-    minWidth: 220,
+    minWidth: 160,
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: darkPalette.inputBg,
@@ -134,7 +138,7 @@ export const adminStyles = StyleSheet.create({
   rowItem: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
     paddingVertical: 12,
@@ -179,6 +183,7 @@ export const adminStyles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
+    maxWidth: '100%',
   },
   smallBtn: {
     paddingHorizontal: 11,
