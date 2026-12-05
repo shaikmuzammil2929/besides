@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
+import { OAuth2Client } from 'google-auth-library';
 import prisma from '../prisma';
 import { authenticateToken, AuthenticatedRequest } from '../middleware/auth';
 
@@ -186,6 +187,105 @@ router.get('/me', authenticateToken, async (req: AuthenticatedRequest, res: Resp
     });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+});
+
+// Google OAuth Sign-In / Sign-Up
+router.post('/google', async (req: Request, res: Response) => {
+  try {
+    const { idToken, accessToken } = req.body || {};
+    let email = '';
+    let fullName = '';
+    let avatarUrl = '';
+
+    if (idToken) {
+      const clientId =
+        process.env.GOOGLE_CLIENT_ID ||
+        '349264938582-gmq2nt6nj9mogd4utgrp790u1u7k811e.apps.googleusercontent.com';
+      const client = new OAuth2Client(clientId);
+      const ticket = await client.verifyIdToken({ idToken, audience: clientId });
+      const payload = ticket.getPayload();
+      email = payload?.email || '';
+      fullName = payload?.name || '';
+      avatarUrl = payload?.picture || '';
+    } else if (accessToken) {
+      const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!userInfoRes.ok) {
+        return res.status(401).json({ success: false, message: 'Invalid Google access token' });
+      }
+      const payload = (await userInfoRes.json()) as {
+        email?: string;
+        name?: string;
+        picture?: string;
+      };
+      email = payload.email || '';
+      fullName = payload.name || '';
+      avatarUrl = payload.picture || '';
+    } else {
+      return res.status(400).json({ success: false, message: 'Google idToken or accessToken is required' });
+    }
+
+    if (!email) {
+      return res.status(400).json({ success: false, message: 'Google account email not available' });
+    }
+
+    const normalizedEmail = email.toLowerCase();
+    let user = await prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      include: { profile: true, voiceBio: true },
+    });
+
+    if (!user) {
+      const baseUsername = (normalizedEmail.split('@')[0] || 'user')
+        .replace(/[^a-zA-Z0-9_]/g, '_')
+        .slice(0, 20);
+      let candidateUsername = baseUsername || 'besides_user';
+      const existingUsername = await prisma.user.findUnique({ where: { username: candidateUsername } });
+      if (existingUsername) {
+        candidateUsername = `${baseUsername}_${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+
+      const randomHash = await bcrypt.hash(`google_oauth_${Date.now()}_${Math.random()}`, 10);
+      user = await prisma.user.create({
+        data: {
+          fullName: fullName || candidateUsername,
+          username: candidateUsername,
+          email: normalizedEmail,
+          passwordHash: randomHash,
+          isVerified: true,
+          profile: {
+            create: {
+              bio: 'Joined Besides with Google',
+              avatarUrl:
+                avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
+              locationVisibility: false,
+              themePreference: 'dark',
+            },
+          },
+        },
+        include: { profile: true, voiceBio: true },
+      });
+    }
+
+    const tokens = generateTokens(user.id, user.username, user.email);
+    return res.json({
+      success: true,
+      user: {
+        id: user.id,
+        fullName: user.fullName,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        profile: user.profile,
+        voiceBio: user.voiceBio,
+      },
+      tokens,
+    });
+  } catch (error: any) {
+    console.error('Google auth error:', error);
+    return res.status(500).json({ success: false, message: 'Google sign-in failed' });
   }
 });
 

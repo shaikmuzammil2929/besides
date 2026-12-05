@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { Platform } from 'react-native';
 import api, { setAuthToken } from '../services/api';
 import { MOCK_USERS } from '../services/mockData';
 
@@ -29,6 +30,7 @@ interface AuthContextType {
   token: string | null;
   isLoading: boolean;
   login: (identifier: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  loginWithGoogle: () => Promise<{ success: boolean; message?: string }>;
   register: (fullName: string, username: string, email: string, password: string) => Promise<{ success: boolean; message?: string }>;
   logout: () => void;
   updateUser: (updatedUser: Partial<User>) => void;
@@ -63,6 +65,7 @@ const AuthContext = createContext<AuthContextType>({
   token: 'demo-token',
   isLoading: false,
   login: async () => ({ success: true }),
+  loginWithGoogle: async () => ({ success: true }),
   register: async () => ({ success: true }),
   logout: () => {},
   updateUser: () => {},
@@ -200,6 +203,98 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
+  const loginWithGoogle = async (): Promise<{ success: boolean; message?: string }> => {
+    const clientId =
+      (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID) ||
+      '349264938582-gmq2nt6nj9mogd4utgrp790u1u7k811e.apps.googleusercontent.com';
+
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+      return { success: false, message: 'Google Sign-In is currently configured for Web.' };
+    }
+
+    setIsLoading(true);
+    try {
+      const loadGsi = () =>
+        new Promise<void>((resolve, reject) => {
+          if ((window as any).google?.accounts?.oauth2) {
+            resolve();
+            return;
+          }
+          const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+          if (existing) {
+            existing.addEventListener('load', () => resolve());
+            existing.addEventListener('error', () => reject(new Error('Failed to load Google script')));
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = 'https://accounts.google.com/gsi/client';
+          script.async = true;
+          script.defer = true;
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error('Failed to load Google Identity Services'));
+          document.head.appendChild(script);
+        });
+
+      await loadGsi();
+
+      const accessToken = await new Promise<string>((resolve, reject) => {
+        const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: 'openid email profile',
+          callback: (resp: any) => {
+            if (resp?.access_token) {
+              resolve(resp.access_token);
+            } else {
+              reject(new Error(resp?.error_description || resp?.error || 'Google sign-in cancelled'));
+            }
+          },
+        });
+        tokenClient.requestAccessToken({ prompt: 'select_account' });
+      });
+
+      try {
+        const res = await api.post('/auth/google', { accessToken });
+        if (res.data?.success) {
+          const { user: googleUser, tokens } = res.data;
+          setUser(googleUser);
+          setToken(tokens.accessToken);
+          setAuthToken(tokens.accessToken);
+          setIsLoading(false);
+          return { success: true };
+        }
+      } catch {
+        // If backend is offline, fetch Google profile directly for client session
+        const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        const info = await infoRes.json();
+        const fallbackUser: User = {
+          id: info.sub || `google_${Date.now()}`,
+          fullName: info.name || 'Google User',
+          username: (info.email?.split('@')[0] || 'google_user').replace(/[^a-zA-Z0-9_]/g, '_'),
+          email: info.email || 'user@gmail.com',
+          profile: {
+            bio: 'Joined Besides with Google',
+            avatarUrl: info.picture || defaultDemoUser.profile?.avatarUrl,
+            locationVisibility: false,
+            themePreference: 'dark',
+          },
+          stats: { videos: 0, audience: 0, interests: 0 },
+        };
+        setUser(fallbackUser);
+        setToken(accessToken);
+        setIsLoading(false);
+        return { success: true };
+      }
+
+      setIsLoading(false);
+      return { success: false, message: 'Google authentication failed' };
+    } catch (err: any) {
+      setIsLoading(false);
+      return { success: false, message: err?.message || 'Google sign-in failed' };
+    }
+  };
+
   const logout = () => {
     setUser(null);
     setToken(null);
@@ -228,6 +323,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token,
         isLoading,
         login,
+        loginWithGoogle,
         register,
         logout,
         updateUser,

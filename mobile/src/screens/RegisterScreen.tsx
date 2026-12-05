@@ -25,7 +25,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   onRegisterSuccess,
 }) => {
   const { colors } = useTheme();
-  const { register, login, isLoading } = useAuth();
+  const { register, loginWithGoogle, isLoading } = useAuth();
 
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
@@ -60,10 +60,12 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({
   };
 
   const handleGoogleSignUp = async () => {
-    // 1-Click Google Sign In with verified demo account
-    const res = await login('harshitha', 'password123');
+    setErrorMessage('');
+    const res = await loginWithGoogle();
     if (res.success) {
       onRegisterSuccess();
+    } else if (res.message) {
+      setErrorMessage(res.message);
     }
   };
 

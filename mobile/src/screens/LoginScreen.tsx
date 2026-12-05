@@ -26,7 +26,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onLoginSuccess,
 }) => {
   const { colors } = useTheme();
-  const { login, isLoading } = useAuth();
+  const { login, loginWithGoogle, isLoading } = useAuth();
 
   const [identifier, setIdentifier] = useState('harshitha');
   const [password, setPassword] = useState('password123');
@@ -49,10 +49,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   const handleGoogleSignIn = async () => {
-    // 1-Click Google Sign In with verified demo account
-    const res = await login('harshitha', 'password123');
+    setErrorMessage('');
+    const res = await loginWithGoogle();
     if (res.success) {
       onLoginSuccess();
+    } else if (res.message) {
+      setErrorMessage(res.message);
     }
   };
 
