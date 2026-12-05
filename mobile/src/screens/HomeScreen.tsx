@@ -35,8 +35,11 @@ import { useTheme } from '../theme/ThemeContext';
 import { CommentsModal } from './CommentsModal';
 import { VideoCommentsModal } from './VideoCommentsModal';
 import { NewReplyModal } from './NewReplyModal';
+import { ScrollView } from 'react-native';
 import { MOCK_DECK_REELS } from '../services/mockData';
-import { fetchLiveFeed, getSyncSocket } from '../services/api';
+import { fetchLiveFeed, getSyncSocket, toggleLikeVideo, followUser } from '../services/api';
+
+const TOPIC_CATEGORIES = ['All', 'Travel', 'Tech', 'Food', 'Music', 'Fitness', 'Fashion', 'Comedy'];
 
 const { height: WINDOW_HEIGHT, width: WINDOW_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = 275;
@@ -105,6 +108,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   // Top header tab: 'following' | 'for_you'
   const [activeTab, setActiveTab] = useState<'following' | 'for_you'>('for_you');
+  const [selectedTopic, setSelectedTopic] = useState<string>('All');
 
   // Reels feed data (live from backend + fallback INITIAL_REELS)
   const [videos, setVideos] = useState<any[]>(INITIAL_REELS);
@@ -112,7 +116,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   useEffect(() => {
     const syncHomeFeed = async () => {
       try {
-        const live = await fetchLiveFeed(activeTab);
+        const live = await fetchLiveFeed(activeTab, selectedTopic, selectedTopic !== 'All');
+        const fallbackTopicFiltered =
+          selectedTopic === 'All'
+            ? INITIAL_REELS
+            : INITIAL_REELS.filter(
+                (r) =>
+                  (r.caption || '').toLowerCase().includes(selectedTopic.toLowerCase()) ||
+                  (r.user?.username || '').toLowerCase().includes(selectedTopic.toLowerCase())
+              );
+        const fallbackList = fallbackTopicFiltered.length > 0 ? fallbackTopicFiltered : INITIAL_REELS;
+        const randomizedFallback =
+          selectedTopic !== 'All'
+            ? [...fallbackList].sort(() => Math.random() - 0.5)
+            : fallbackList;
+
         if (Array.isArray(live) && live.length > 0) {
           const mapped = live.map((v: any, idx: number) => ({
             id: v.id,
@@ -139,8 +157,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             isLiked: Boolean(v.isLiked),
             isFollowing: Boolean(v.isFollowing),
           }));
-          setVideos([...mapped, ...INITIAL_REELS.filter((m) => !mapped.some((r: any) => r.id === m.id))]);
+          setVideos([...mapped, ...randomizedFallback.filter((m) => !mapped.some((r: any) => r.id === m.id))]);
+        } else {
+          setVideos(randomizedFallback);
         }
+        setCurrentIndex(0);
       } catch {
         // Keep INITIAL_REELS fallback if backend offline
       }
@@ -161,7 +182,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       if (socket) socket.off('admin:content_updated', syncHomeFeed);
       if (typeof window !== 'undefined') window.removeEventListener('focus', onFocus);
     };
-  }, [activeTab]);
+  }, [activeTab, selectedTopic]);
 
   // Current active index in full-screen vertical feed
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -455,6 +476,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         isLiked: !wasLiked,
         likeCount: cur.likeCount + (wasLiked ? -1 : 1),
       };
+      toggleLikeVideo(cur.id).catch(() => {});
       return updated;
     });
   };
@@ -468,6 +490,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         ...cur,
         isFollowing: !cur.isFollowing,
       };
+      if (cur.user?.id) followUser(cur.user.id).catch(() => {});
       return updated;
     });
   };
@@ -1248,6 +1271,54 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <Bell size={17} color="#FFFFFF" strokeWidth={2.2} />
             </TouchableOpacity>
           </View>
+        </View>
+      )}
+
+      {/* Topic Selector Pills (Randomized Topic Algorithm) */}
+      {!isDeckMode && (
+        <View
+          style={{
+            position: 'absolute',
+            top: Platform.OS === 'ios' ? 96 : 64,
+            left: 0,
+            right: 0,
+            zIndex: 25,
+          }}
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 14, gap: 8 }}
+          >
+            {TOPIC_CATEGORIES.map((topic) => {
+              const active = selectedTopic === topic;
+              return (
+                <TouchableOpacity
+                  key={topic}
+                  onPress={() => setSelectedTopic(topic)}
+                  activeOpacity={0.85}
+                  style={{
+                    paddingHorizontal: 13,
+                    paddingVertical: 6,
+                    borderRadius: 18,
+                    backgroundColor: active ? '#4ADE80' : 'rgba(15, 11, 26, 0.72)',
+                    borderWidth: 1,
+                    borderColor: active ? '#4ADE80' : 'rgba(255,255,255,0.16)',
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: active ? '#051B0E' : '#E2E8F0',
+                      fontSize: 12,
+                      fontWeight: active ? '800' : '600',
+                    }}
+                  >
+                    {topic}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
       )}
 

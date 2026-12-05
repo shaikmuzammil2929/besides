@@ -10,6 +10,8 @@ const router = Router();
 router.get('/feed', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const feedType = (req.query.type as string) || 'for_you';
+    const topic = ((req.query.topic as string) || '').trim();
+    const randomize = req.query.randomize === '1' || req.query.randomize === 'true';
     const currentUserId = req.headers['authorization'] ? (req as any).userId : null;
     const limit = parseInt(req.query.limit as string) || 20;
     const page = parseInt(req.query.page as string) || 1;
@@ -17,13 +19,21 @@ router.get('/feed', async (req: AuthenticatedRequest, res: Response) => {
 
     let whereClause: any = { status: 'published' };
 
+    if (topic && topic.toLowerCase() !== 'all') {
+      whereClause.OR = [
+        { category: { contains: topic } },
+        { caption: { contains: topic } },
+        { hashtags: { some: { hashtag: { name: { contains: topic.toLowerCase() } } } } },
+      ];
+    }
+
     if (feedType === 'following' && currentUserId) {
       const following = await prisma.follow.findMany({
         where: { followerId: currentUserId },
         select: { followingId: true },
       });
       const followingIds = following.map((f) => f.followingId);
-      whereClause = { userId: { in: followingIds }, status: 'published' };
+      whereClause = { ...whereClause, userId: { in: followingIds } };
     }
 
     const videos = await prisma.video.findMany({
@@ -82,7 +92,9 @@ router.get('/feed', async (req: AuthenticatedRequest, res: Response) => {
       const featuredBoost = v.isFeatured ? 1000 : 0;
       const engagementScore =
         v.likeCount * 3 + v.commentCount * 4 + v.shareCount * 5 + v.viewCount * 0.2;
-      const recommendationScore = featuredBoost + followBoost + freshnessBoost + engagementScore;
+      const randomJitter = randomize ? Math.random() * 25 : 0;
+      const recommendationScore =
+        featuredBoost + followBoost + freshnessBoost + engagementScore + randomJitter;
 
       return {
         id: v.id,
@@ -173,6 +185,12 @@ router.post('/upload', authenticateToken, upload.fields([{ name: 'video', maxCou
         }
       }
     }
+
+    req.app.locals.io?.emit('admin:content_updated', {
+      type: 'video',
+      action: 'created',
+      id: video.id,
+    });
 
     return res.status(201).json({
       success: true,

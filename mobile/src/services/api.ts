@@ -71,9 +71,19 @@ export const getSyncSocket = (): Socket => {
 };
 
 // ==================== PUBLIC FEED & STORIES ====================
-export const fetchLiveFeed = async (type: 'for_you' | 'following' = 'for_you') => {
+export const fetchLiveFeed = async (
+  type: 'for_you' | 'following' = 'for_you',
+  topic?: string,
+  randomize = false
+) => {
   const res = await api.get(`/videos/feed`, {
-    params: { type, limit: 30, _t: Date.now() },
+    params: {
+      type,
+      limit: 30,
+      ...(topic && topic !== 'All' ? { topic } : {}),
+      ...(randomize ? { randomize: '1' } : {}),
+      _t: Date.now(),
+    },
   });
   return res.data?.videos || [];
 };
