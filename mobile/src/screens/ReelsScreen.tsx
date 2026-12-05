@@ -23,7 +23,7 @@ import {
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { MOCK_VIDEOS } from '../services/mockData';
-import api, { fetchLiveFeed, getSyncSocket } from '../services/api';
+import { fetchLiveFeed, getSyncSocket } from '../services/api';
 import { CommentsModal } from './CommentsModal';
 
 interface ReelsScreenProps {
@@ -88,7 +88,7 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({ onOpenChat, onOpenProf
     };
   }, [syncReels]);
 
-  const toggleLike = async (videoId: string, index: number) => {
+  const toggleLike = (videoId: string, index: number) => {
     setVideos((prev) => {
       const updated = [...prev];
       const currentLiked = updated[index]?.isLiked;
@@ -100,12 +100,9 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({ onOpenChat, onOpenProf
       };
       return updated;
     });
-    try {
-      await api.post(`/likes/${videoId}`);
-    } catch {}
   };
 
-  const toggleFollow = async (userId: string, index: number) => {
+  const toggleFollow = (userId: string, index: number) => {
     setVideos((prev) => {
       const updated = [...prev];
       updated[index] = {
@@ -114,9 +111,6 @@ export const ReelsScreen: React.FC<ReelsScreenProps> = ({ onOpenChat, onOpenProf
       };
       return updated;
     });
-    try {
-      await api.post(`/users/${userId}/follow`);
-    } catch {}
   };
 
   const renderVideoItem = ({ item, index }: { item: any; index: number }) => {

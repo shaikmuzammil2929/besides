@@ -4,7 +4,7 @@ import { authenticateToken, AuthenticatedRequest } from '../middleware/auth';
 
 const router = Router();
 
-// Get current user's notifications
+// Get user notifications
 router.get('/', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
@@ -30,21 +30,6 @@ router.get('/', authenticateToken, async (req: AuthenticatedRequest, res: Respon
   }
 });
 
-// Mark single notification as read
-router.post('/:id/read', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const userId = req.userId!;
-    const { id } = req.params;
-    await prisma.notification.updateMany({
-      where: { id, userId },
-      data: { isRead: true },
-    });
-    return res.json({ success: true });
-  } catch (error: any) {
-    return res.status(500).json({ success: false, message: 'Failed to update notification' });
-  }
-});
-
 // Mark all notifications as read
 router.post('/read-all', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -56,6 +41,17 @@ router.post('/read-all', authenticateToken, async (req: AuthenticatedRequest, re
     return res.json({ success: true });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: 'Failed to mark notifications read' });
+  }
+});
+
+// Clear all notifications
+router.delete('/', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.userId!;
+    await prisma.notification.deleteMany({ where: { userId } });
+    return res.json({ success: true });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: 'Failed to clear notifications' });
   }
 });
 

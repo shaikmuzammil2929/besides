@@ -36,8 +36,21 @@ router.post('/:videoId/toggle', authenticateToken, async (req: AuthenticatedRequ
     const updatedVideo = await prisma.video.update({
       where: { id: videoId },
       data: { likeCount: { increment: likeCountDelta } },
-      select: { likeCount: true },
+      select: { likeCount: true, userId: true },
     });
+
+    if (isLiked && updatedVideo.userId !== userId) {
+      await prisma.notification.create({
+        data: {
+          userId: updatedVideo.userId,
+          actorId: userId,
+          type: 'like',
+          title: 'New Like',
+          body: 'liked your post',
+          referenceId: videoId,
+        },
+      }).catch(() => {});
+    }
 
     return res.json({
       success: true,

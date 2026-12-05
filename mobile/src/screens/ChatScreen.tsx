@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -23,7 +23,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { MOCK_INSTAGRAM_CHATS } from '../services/mockData';
-import api from '../services/api';
 
 interface ChatScreenProps {
   onBack?: () => void;
@@ -41,37 +40,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
 
   const [activeTab, setActiveTab] = useState<'all' | 'primary' | 'general' | 'requests'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [conversations, setConversations] = useState<any[]>(MOCK_INSTAGRAM_CHATS);
-
-  useEffect(() => {
-    const loadConversations = async () => {
-      try {
-        const res = await api.get('/chat/conversations');
-        if (res.data?.success && Array.isArray(res.data.conversations) && res.data.conversations.length > 0) {
-          const mapped = res.data.conversations.map((c: any) => {
-            const otherMember = c.members?.find((m: any) => m.user?.id !== user?.id)?.user;
-            return {
-              id: c.id,
-              name: c.name || otherMember?.fullName || 'Chat',
-              username: otherMember?.username || 'besides',
-              avatarUrl:
-                c.avatarUrl ||
-                otherMember?.profile?.avatarUrl ||
-                'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300',
-              lastMessage: c.messages?.[0]?.text || 'Start chatting...',
-              timeAgo: c.updatedAt ? new Date(c.updatedAt).toLocaleDateString() : 'Now',
-              unread: 0,
-              isOnline: true,
-            };
-          });
-          setConversations(mapped);
-        }
-      } catch {
-        // Fallback to MOCK_INSTAGRAM_CHATS when backend is offline
-      }
-    };
-    loadConversations();
-  }, [user?.id]);
+  const [conversations, setConversations] = useState(MOCK_INSTAGRAM_CHATS);
 
   const filtered = conversations.filter(
     (c) =>

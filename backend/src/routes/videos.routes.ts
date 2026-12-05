@@ -218,4 +218,71 @@ router.post('/:id/view', async (req: Request, res: Response) => {
   }
 });
 
+// Toggle Save / Bookmark a Video or Post
+router.post('/:id/save', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.userId!;
+    const { id: videoId } = req.params;
+
+    const existing = await prisma.savedVideo.findUnique({
+      where: { userId_videoId: { userId, videoId } },
+    });
+
+    if (existing) {
+      await prisma.savedVideo.delete({ where: { id: existing.id } });
+      return res.json({ success: true, isSaved: false });
+    }
+
+    await prisma.savedVideo.create({ data: { userId, videoId } });
+    return res.json({ success: true, isSaved: true });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: 'Failed to toggle save' });
+  }
+});
+
+// Get Saved / Bookmarked Videos for current user
+router.get('/saved', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.userId!;
+    const saved = await prisma.savedVideo.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        video: {
+          include: {
+            user: {
+              select: { id: true, username: true, fullName: true, isVerified: true, profile: true },
+            },
+          },
+        },
+      },
+    });
+    return res.json({ success: true, videos: saved.map((s) => s.video) });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: 'Failed to load saved videos' });
+  }
+});
+
+// Report a Video or Post
+router.post('/:id/report', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const reporterId = req.userId!;
+    const { id: targetId } = req.params;
+    const { reason = 'Inappropriate content' } = req.body || {};
+
+    const report = await prisma.report.create({
+      data: {
+        reporterId,
+        targetType: 'video',
+        targetId,
+        reason,
+      },
+    });
+
+    return res.status(201).json({ success: true, report });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: 'Failed to submit report' });
+  }
+});
+
 export default router;

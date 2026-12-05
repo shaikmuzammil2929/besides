@@ -72,6 +72,36 @@ export const fetchLiveStories = async () => {
   return res.data?.stories || [];
 };
 
+export const toggleLikeVideo = async (videoId: string) => {
+  const res = await api.post(`/likes/${videoId}/toggle`);
+  return res.data;
+};
+
+export const toggleSaveVideo = async (videoId: string) => {
+  const res = await api.post(`/videos/${videoId}/save`);
+  return res.data;
+};
+
+export const reportVideo = async (videoId: string, reason: string) => {
+  const res = await api.post(`/videos/${videoId}/report`, { reason });
+  return res.data;
+};
+
+export const followUser = async (userId: string) => {
+  const res = await api.post(`/users/${userId}/follow`);
+  return res.data;
+};
+
+export const fetchNotifications = async () => {
+  const res = await api.get('/notifications', { params: { _t: Date.now() } });
+  return res.data?.notifications || [];
+};
+
+export const markAllNotificationsRead = async () => {
+  const res = await api.post('/notifications/read-all');
+  return res.data;
+};
+
 // ==================== ADMIN REAL-TIME SYNC API ====================
 const adminHeaders = () => ({
   'X-Admin-Key': storedAdminKey,

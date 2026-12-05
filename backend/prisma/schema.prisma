@@ -299,3 +299,13 @@ model Notification {
   user        User     @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
   actor       User?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
 }
+
+model Report {
+  id          String   @id @default(uuid())
+  reporterId  String
+  targetType  String   // "video" | "user" | "comment"
+  targetId    String
+  reason      String
+  status      String   @default("open") // "open" | "reviewed" | "resolved"
+  createdAt   DateTime @default(now())
+}

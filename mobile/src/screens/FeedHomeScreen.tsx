@@ -7,6 +7,7 @@ import {
   Image,
   TouchableOpacity,
   Dimensions,
+  Modal,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -24,11 +25,12 @@ import {
   MapPin,
   Check,
   UserPlus,
+  Bookmark,
 } from 'lucide-react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { MOCK_STORIES, MOCK_SUGGESTED_USERS, MOCK_POSTS } from '../services/mockData';
-import api, { fetchLiveFeed, fetchLiveStories, getSyncSocket } from '../services/api';
+import { fetchLiveFeed, fetchLiveStories, getSyncSocket, toggleLikeVideo, toggleSaveVideo } from '../services/api';
 import { CommentsModal } from './CommentsModal';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -58,6 +60,7 @@ export const FeedHomeScreen: React.FC<FeedHomeScreenProps> = ({
   const [stories, setStories] = useState<any[]>(MOCK_STORIES);
   const [posts, setPosts] = useState<any[]>(MOCK_POSTS);
   const [selectedPostForComments, setSelectedPostForComments] = useState<any | null>(null);
+  const [activeStory, setActiveStory] = useState<any | null>(null);
 
   const syncLiveContent = useCallback(async () => {
     try {
@@ -152,20 +155,17 @@ export const FeedHomeScreen: React.FC<FeedHomeScreenProps> = ({
     };
   }, [syncLiveContent]);
 
-  const toggleFollowSuggested = async (id: string) => {
+  const toggleFollowSuggested = (id: string) => {
     setSuggestedUsers((prev) =>
       prev.map((u) => (u.id === id ? { ...u, isFollowing: !u.isFollowing } : u))
     );
-    try {
-      await api.post(`/users/${id}/follow`);
-    } catch {}
   };
 
   const removeSuggested = (id: string) => {
     setSuggestedUsers((prev) => prev.filter((u) => u.id !== id));
   };
 
-  const toggleLikePost = async (id: string) => {
+  const toggleLikePost = (id: string) => {
     setPosts((prev) =>
       prev.map((p) => {
         if (p.id === id) {
@@ -179,9 +179,14 @@ export const FeedHomeScreen: React.FC<FeedHomeScreenProps> = ({
         return p;
       })
     );
-    try {
-      await api.post(`/likes/${id}`);
-    } catch {}
+    toggleLikeVideo(id).catch(() => {});
+  };
+
+  const toggleSavePost = (id: string) => {
+    setPosts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, isSaved: !p.isSaved } : p))
+    );
+    toggleSaveVideo(id).catch(() => {});
   };
 
   return (
@@ -230,7 +235,13 @@ export const FeedHomeScreen: React.FC<FeedHomeScreenProps> = ({
               key={item.id}
               style={styles.storyItem}
               activeOpacity={0.8}
-              onPress={() => item.isUser && onOpenCreate ? onOpenCreate() : null}
+              onPress={() => {
+                if (item.isUser && onOpenCreate) {
+                  onOpenCreate();
+                } else {
+                  setActiveStory(item);
+                }
+              }}
             >
               {item.isUser ? (
                 <View style={styles.yourStoryWrapper}>
@@ -579,6 +590,14 @@ export const FeedHomeScreen: React.FC<FeedHomeScreenProps> = ({
                   <Send size={22} color="#FFFFFF" />
                   <Text style={styles.mediaActionText}>1.1K</Text>
                 </TouchableOpacity>
+
+                <TouchableOpacity style={styles.mediaActionBtn} onPress={() => toggleSavePost(post.id)}>
+                  <Bookmark
+                    size={21}
+                    color={post.isSaved ? '#FBBF24' : '#FFFFFF'}
+                    fill={post.isSaved ? '#FBBF24' : 'transparent'}
+                  />
+                </TouchableOpacity>
               </View>
             </View>
 
@@ -603,6 +622,52 @@ export const FeedHomeScreen: React.FC<FeedHomeScreenProps> = ({
           video={selectedPostForComments}
           onClose={() => setSelectedPostForComments(null)}
         />
+      )}
+
+      {/* Full-Screen Story Viewer Modal */}
+      {activeStory && (
+        <Modal visible={true} transparent animationType="fade" onRequestClose={() => setActiveStory(null)}>
+          <View style={{ flex: 1, backgroundColor: '#000000', justifyContent: 'center', alignItems: 'center' }}>
+            <Image
+              source={{ uri: activeStory.mediaUrl || activeStory.avatarUrl }}
+              style={{ width: '100%', height: '100%', position: 'absolute' }}
+              resizeMode="cover"
+            />
+            <View
+              style={{
+                position: 'absolute',
+                top: 44,
+                left: 16,
+                right: 16,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                backgroundColor: 'rgba(0,0,0,0.45)',
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderRadius: 16,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Image
+                  source={{ uri: activeStory.avatarUrl }}
+                  style={{ width: 34, height: 34, borderRadius: 17 }}
+                />
+                <View>
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>
+                    @{activeStory.username}
+                  </Text>
+                  {activeStory.caption ? (
+                    <Text style={{ color: '#E2E8F0', fontSize: 12 }}>{activeStory.caption}</Text>
+                  ) : null}
+                </View>
+              </View>
+              <TouchableOpacity onPress={() => setActiveStory(null)} style={{ padding: 6 }}>
+                <X size={24} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
       )}
     </View>
   );
