@@ -97,6 +97,76 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     syncBackend();
   }, []);
 
+  const completeGoogleSignIn = async (accessToken: string): Promise<{ success: boolean; message?: string }> => {
+    const isLocalBackendOnRemoteHost =
+      typeof window !== 'undefined' &&
+      window.location.hostname !== 'localhost' &&
+      window.location.hostname !== '127.0.0.1' &&
+      API_BASE_URL.includes('localhost');
+
+    if (!isLocalBackendOnRemoteHost) {
+      try {
+        const res = await api.post('/auth/google', { accessToken }, { timeout: 5000 });
+        if (res.data?.success) {
+          const { user: googleUser, tokens } = res.data;
+          setUser(googleUser);
+          setToken(tokens.accessToken);
+          setAuthToken(tokens.accessToken);
+          return { success: true };
+        }
+      } catch {
+        // Fall back to direct Google userinfo below
+      }
+    }
+
+    const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!infoRes.ok) {
+      return { success: false, message: 'Failed to fetch Google profile.' };
+    }
+    const info = await infoRes.json();
+    const fallbackUser: User = {
+      id: info.sub || `google_${Date.now()}`,
+      fullName: info.name || 'Google User',
+      username: (info.email?.split('@')[0] || 'google_user').replace(/[^a-zA-Z0-9_]/g, '_'),
+      email: info.email || 'user@gmail.com',
+      profile: {
+        bio: 'Joined Besides with Google',
+        avatarUrl: info.picture || defaultDemoUser.profile?.avatarUrl,
+        locationVisibility: false,
+        themePreference: 'dark',
+      },
+      stats: { videos: 0, audience: 0, interests: 0 },
+    };
+    setUser(fallbackUser);
+    setToken(accessToken);
+    return { success: true };
+  };
+
+  // Preload Google Identity Services on Web & handle OAuth redirect callback (#access_token=...)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+
+    if (!document.querySelector('script[src="https://accounts.google.com/gsi/client"]')) {
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+
+    if (window.location.hash && window.location.hash.includes('access_token=')) {
+      const params = new URLSearchParams(window.location.hash.substring(1));
+      const accessToken = params.get('access_token');
+      if (accessToken) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        setIsLoading(true);
+        completeGoogleSignIn(accessToken).finally(() => setIsLoading(false));
+      }
+    }
+  }, []);
+
   const login = async (identifier: string, password: string) => {
     setIsLoading(true);
     try {
@@ -212,104 +282,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, message: 'Google Sign-In is currently configured for Web.' };
     }
 
+    const startRedirectFlow = () => {
+      const redirectUri = encodeURIComponent(window.location.origin);
+      const scope = encodeURIComponent('openid email profile');
+      window.location.href =
+        `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}` +
+        `&redirect_uri=${redirectUri}&response_type=token&scope=${scope}&prompt=select_account`;
+    };
+
     setIsLoading(true);
     try {
-      const loadGsi = () =>
-        new Promise<void>((resolve, reject) => {
-          if ((window as any).google?.accounts?.oauth2) {
-            resolve();
-            return;
-          }
-          const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-          if (existing) {
-            existing.addEventListener('load', () => resolve());
-            existing.addEventListener('error', () => reject(new Error('Failed to load Google script')));
-            return;
-          }
-          const script = document.createElement('script');
-          script.src = 'https://accounts.google.com/gsi/client';
-          script.async = true;
-          script.defer = true;
-          script.onload = () => resolve();
-          script.onerror = () => reject(new Error('Failed to load Google Identity Services'));
-          document.head.appendChild(script);
+      // If GSI is already preloaded, trigger popup synchronously inside click gesture
+      if ((window as any).google?.accounts?.oauth2) {
+        const accessToken = await new Promise<string>((resolve, reject) => {
+          const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
+            client_id: clientId,
+            scope: 'openid email profile',
+            callback: (resp: any) => {
+              if (resp?.access_token) {
+                resolve(resp.access_token);
+              } else {
+                reject(new Error(resp?.error_description || resp?.error || 'Google sign-in cancelled'));
+              }
+            },
+            error_callback: (err: any) => {
+              if (err?.type === 'popup_failed_to_open') {
+                startRedirectFlow();
+                return;
+              }
+              reject(
+                new Error(
+                  err?.type === 'popup_closed'
+                    ? 'Google sign-in window was closed.'
+                    : err?.message || 'Google sign-in failed to open.'
+                )
+              );
+            },
+          });
+          tokenClient.requestAccessToken({ prompt: 'select_account' });
         });
 
-      await loadGsi();
-
-      const accessToken = await new Promise<string>((resolve, reject) => {
-        const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
-          client_id: clientId,
-          scope: 'openid email profile',
-          callback: (resp: any) => {
-            if (resp?.access_token) {
-              resolve(resp.access_token);
-            } else {
-              reject(new Error(resp?.error_description || resp?.error || 'Google sign-in cancelled'));
-            }
-          },
-          error_callback: (err: any) => {
-            reject(
-              new Error(
-                err?.type === 'popup_failed_to_open'
-                  ? 'Google popup was blocked. Please allow popups for this site.'
-                  : err?.type === 'popup_closed'
-                  ? 'Google sign-in window was closed.'
-                  : err?.message || 'Google sign-in failed to open.'
-              )
-            );
-          },
-        });
-        tokenClient.requestAccessToken({ prompt: 'select_account' });
-      });
-
-      const isLocalBackendOnRemoteHost =
-        window.location.hostname !== 'localhost' &&
-        window.location.hostname !== '127.0.0.1' &&
-        API_BASE_URL.includes('localhost');
-
-      if (!isLocalBackendOnRemoteHost) {
-        try {
-          const res = await api.post('/auth/google', { accessToken }, { timeout: 5000 });
-          if (res.data?.success) {
-            const { user: googleUser, tokens } = res.data;
-            setUser(googleUser);
-            setToken(tokens.accessToken);
-            setAuthToken(tokens.accessToken);
-            setIsLoading(false);
-            return { success: true };
-          }
-        } catch {
-          // Fall back to direct Google userinfo below
-        }
-      }
-
-      // Fetch Google profile directly if backend is offline or not yet configured
-      const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (!infoRes.ok) {
+        const result = await completeGoogleSignIn(accessToken);
         setIsLoading(false);
-        return { success: false, message: 'Failed to fetch Google profile.' };
+        return result;
       }
-      const info = await infoRes.json();
-      const fallbackUser: User = {
-        id: info.sub || `google_${Date.now()}`,
-        fullName: info.name || 'Google User',
-        username: (info.email?.split('@')[0] || 'google_user').replace(/[^a-zA-Z0-9_]/g, '_'),
-        email: info.email || 'user@gmail.com',
-        profile: {
-          bio: 'Joined Besides with Google',
-          avatarUrl: info.picture || defaultDemoUser.profile?.avatarUrl,
-          locationVisibility: false,
-          themePreference: 'dark',
-        },
-        stats: { videos: 0, audience: 0, interests: 0 },
-      };
-      setUser(fallbackUser);
-      setToken(accessToken);
-      setIsLoading(false);
-      return { success: true };
+
+      // If GSI script hasn't finished loading yet, use standard OAuth redirect flow
+      startRedirectFlow();
+      return { success: false, message: 'Redirecting to Google...' };
     } catch (err: any) {
       setIsLoading(false);
       return { success: false, message: err?.message || 'Google sign-in failed' };
