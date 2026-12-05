@@ -7,11 +7,24 @@ const ENV_API_URL =
     ? process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, '')
     : null;
 
-// On Web/Desktop preview: EXPO_PUBLIC_API_URL or localhost:5000. On Android emulator: 10.0.2.2:5000.
+const getWebApiUrl = () => {
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    return `${window.location.origin}/api`;
+  }
+  return 'http://localhost:5000/api';
+};
+
+// On Web/Desktop preview: EXPO_PUBLIC_API_URL, Vercel same-origin /api proxy, or localhost:5000.
 export const API_BASE_URL =
   ENV_API_URL ||
   Platform.select({
     android: 'http://10.0.2.2:5000/api',
+    web: getWebApiUrl(),
     default: 'http://localhost:5000/api',
   }) ||
   'http://localhost:5000/api';

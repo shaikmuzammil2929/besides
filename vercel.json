@@ -3,6 +3,14 @@
   "outputDirectory": "mobile/dist",
   "rewrites": [
     {
+      "source": "/api/(.*)",
+      "destination": "http://16.170.255.17/api/$1"
+    },
+    {
+      "source": "/socket.io/(.*)",
+      "destination": "http://16.170.255.17/socket.io/$1"
+    },
+    {
       "source": "/admin",
       "destination": "/index.html"
     },
