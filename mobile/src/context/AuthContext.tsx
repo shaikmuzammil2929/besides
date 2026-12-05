@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Platform } from 'react-native';
-import api, { setAuthToken } from '../services/api';
+import api, { API_BASE_URL, setAuthToken } from '../services/api';
 import { MOCK_USERS } from '../services/mockData';
 
 export interface User {
@@ -248,47 +248,68 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               reject(new Error(resp?.error_description || resp?.error || 'Google sign-in cancelled'));
             }
           },
+          error_callback: (err: any) => {
+            reject(
+              new Error(
+                err?.type === 'popup_failed_to_open'
+                  ? 'Google popup was blocked. Please allow popups for this site.'
+                  : err?.type === 'popup_closed'
+                  ? 'Google sign-in window was closed.'
+                  : err?.message || 'Google sign-in failed to open.'
+              )
+            );
+          },
         });
         tokenClient.requestAccessToken({ prompt: 'select_account' });
       });
 
-      try {
-        const res = await api.post('/auth/google', { accessToken });
-        if (res.data?.success) {
-          const { user: googleUser, tokens } = res.data;
-          setUser(googleUser);
-          setToken(tokens.accessToken);
-          setAuthToken(tokens.accessToken);
-          setIsLoading(false);
-          return { success: true };
+      const isLocalBackendOnRemoteHost =
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1' &&
+        API_BASE_URL.includes('localhost');
+
+      if (!isLocalBackendOnRemoteHost) {
+        try {
+          const res = await api.post('/auth/google', { accessToken }, { timeout: 5000 });
+          if (res.data?.success) {
+            const { user: googleUser, tokens } = res.data;
+            setUser(googleUser);
+            setToken(tokens.accessToken);
+            setAuthToken(tokens.accessToken);
+            setIsLoading(false);
+            return { success: true };
+          }
+        } catch {
+          // Fall back to direct Google userinfo below
         }
-      } catch {
-        // If backend is offline, fetch Google profile directly for client session
-        const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        const info = await infoRes.json();
-        const fallbackUser: User = {
-          id: info.sub || `google_${Date.now()}`,
-          fullName: info.name || 'Google User',
-          username: (info.email?.split('@')[0] || 'google_user').replace(/[^a-zA-Z0-9_]/g, '_'),
-          email: info.email || 'user@gmail.com',
-          profile: {
-            bio: 'Joined Besides with Google',
-            avatarUrl: info.picture || defaultDemoUser.profile?.avatarUrl,
-            locationVisibility: false,
-            themePreference: 'dark',
-          },
-          stats: { videos: 0, audience: 0, interests: 0 },
-        };
-        setUser(fallbackUser);
-        setToken(accessToken);
-        setIsLoading(false);
-        return { success: true };
       }
 
+      // Fetch Google profile directly if backend is offline or not yet configured
+      const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!infoRes.ok) {
+        setIsLoading(false);
+        return { success: false, message: 'Failed to fetch Google profile.' };
+      }
+      const info = await infoRes.json();
+      const fallbackUser: User = {
+        id: info.sub || `google_${Date.now()}`,
+        fullName: info.name || 'Google User',
+        username: (info.email?.split('@')[0] || 'google_user').replace(/[^a-zA-Z0-9_]/g, '_'),
+        email: info.email || 'user@gmail.com',
+        profile: {
+          bio: 'Joined Besides with Google',
+          avatarUrl: info.picture || defaultDemoUser.profile?.avatarUrl,
+          locationVisibility: false,
+          themePreference: 'dark',
+        },
+        stats: { videos: 0, audience: 0, interests: 0 },
+      };
+      setUser(fallbackUser);
+      setToken(accessToken);
       setIsLoading(false);
-      return { success: false, message: 'Google authentication failed' };
+      return { success: true };
     } catch (err: any) {
       setIsLoading(false);
       return { success: false, message: err?.message || 'Google sign-in failed' };
