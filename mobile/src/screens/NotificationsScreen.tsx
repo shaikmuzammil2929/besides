@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,9 @@ import {
   TouchableOpacity,
   ScrollView,
   Platform,
+  Image,
 } from 'react-native';
+import { fetchNotifications, markAllNotificationsRead } from '../services/api';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   ArrowLeft,
@@ -32,6 +34,26 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
 }) => {
   const { colors } = useTheme();
   const [filterTab, setFilterTab] = useState<'all' | 'requests' | 'mentions'>('all');
+  const [notifications, setNotifications] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchNotifications()
+      .then((items) => {
+        if (Array.isArray(items)) setNotifications(items);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleMarkAllRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    markAllNotificationsRead().catch(() => {});
+  };
+
+  const filteredNotifications = notifications.filter((n) => {
+    if (filterTab === 'requests') return n.type === 'follow';
+    if (filterTab === 'mentions') return n.type === 'comment' || n.type === 'mention';
+    return true;
+  });
 
   return (
     <View style={styles.container}>
@@ -45,6 +67,11 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
           <ArrowLeft size={22} color="#FFFFFF" strokeWidth={2.4} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Notifications</Text>
+        {notifications.some((n) => !n.isRead) && (
+          <TouchableOpacity onPress={handleMarkAllRead} style={{ marginLeft: 'auto' }}>
+            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700' }}>Mark all read</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* 2. FILTER PILLS (All • Requests • Mentions) in Besides Brand Colors */}
@@ -116,28 +143,66 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* 3. EMPTY STATE: "You're all caught up" (Matching reference screenshot with app colors) */}
-      <View style={styles.emptyContentContainer}>
-        {/* Glow Ring Behind Icon */}
-        <View style={styles.glowOuterWrapper}>
-          <LinearGradient
-            colors={['rgba(224, 40, 125, 0.22)', 'rgba(138, 43, 226, 0.22)']}
-            style={styles.bellIconCircle}
-          >
-            <View style={styles.bellIconInner}>
-              <Bell size={32} color={colors.primary} strokeWidth={2.2} />
-            </View>
-          </LinearGradient>
+      {/* 3. LIVE NOTIFICATIONS OR EMPTY STATE */}
+      {filteredNotifications.length > 0 ? (
+        <ScrollView style={{ flex: 1, paddingHorizontal: 16 }}>
+          {filteredNotifications.map((item) => (
+            <TouchableOpacity
+              key={item.id}
+              onPress={() => item.actor?.id && onOpenProfile?.(item.actor.id)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                paddingVertical: 12,
+                borderBottomWidth: 1,
+                borderBottomColor: 'rgba(255,255,255,0.06)',
+                opacity: item.isRead ? 0.72 : 1,
+              }}
+            >
+              <Image
+                source={{
+                  uri:
+                    item.actor?.profile?.avatarUrl ||
+                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
+                }}
+                style={{ width: 42, height: 42, borderRadius: 21 }}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: '#FFFFFF', fontSize: 13.5, fontWeight: '600' }}>
+                  <Text style={{ fontWeight: '800' }}>@{item.actor?.username || 'besides'} </Text>
+                  {item.body || item.title}
+                </Text>
+                <Text style={{ color: '#94A3B8', fontSize: 11.5, marginTop: 2 }}>
+                  {item.createdAt ? new Date(item.createdAt).toLocaleString() : 'Just now'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={styles.emptyContentContainer}>
+          {/* Glow Ring Behind Icon */}
+          <View style={styles.glowOuterWrapper}>
+            <LinearGradient
+              colors={['rgba(224, 40, 125, 0.22)', 'rgba(138, 43, 226, 0.22)']}
+              style={styles.bellIconCircle}
+            >
+              <View style={styles.bellIconInner}>
+                <Bell size={32} color={colors.primary} strokeWidth={2.2} />
+              </View>
+            </LinearGradient>
+          </View>
+
+          {/* Primary Headline */}
+          <Text style={styles.emptyHeadline}>You're all caught up</Text>
+
+          {/* Subtitle */}
+          <Text style={styles.emptySubtitle}>
+            Messages and Audience requests will appear here.
+          </Text>
         </View>
-
-        {/* Primary Headline */}
-        <Text style={styles.emptyHeadline}>You're all caught up</Text>
-
-        {/* Subtitle */}
-        <Text style={styles.emptySubtitle}>
-          Messages and Audience requests will appear here.
-        </Text>
-      </View>
+      )}
     </View>
   );
 };

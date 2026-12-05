@@ -75,25 +75,40 @@ router.get('/feed', async (req: AuthenticatedRequest, res: Response) => {
       followingUserIds = new Set(userFollows.map((f) => f.followingId));
     }
 
-    const formatted = videos.map((v) => ({
-      id: v.id,
-      videoUrl: v.videoUrl,
-      thumbnailUrl: v.thumbnailUrl,
-      caption: v.caption,
-      category: v.category,
-      mediaType: v.mediaType,
-      isFeatured: v.isFeatured,
-      duration: v.duration,
-      viewCount: v.viewCount,
-      likeCount: v.likeCount,
-      commentCount: v.commentCount,
-      shareCount: v.shareCount,
-      createdAt: v.createdAt,
-      user: v.user,
-      hashtags: v.hashtags.map((h) => h.hashtag.name),
-      isLiked: likedVideoIds.has(v.id),
-      isFollowing: followingUserIds.has(v.userId),
-    }));
+    const formatted = videos.map((v) => {
+      const ageHours = Math.max(0, (Date.now() - new Date(v.createdAt).getTime()) / (1000 * 60 * 60));
+      const freshnessBoost = Math.max(0, 100 - ageHours * 1.5);
+      const followBoost = followingUserIds.has(v.userId) ? 25 : 0;
+      const featuredBoost = v.isFeatured ? 1000 : 0;
+      const engagementScore =
+        v.likeCount * 3 + v.commentCount * 4 + v.shareCount * 5 + v.viewCount * 0.2;
+      const recommendationScore = featuredBoost + followBoost + freshnessBoost + engagementScore;
+
+      return {
+        id: v.id,
+        videoUrl: v.videoUrl,
+        thumbnailUrl: v.thumbnailUrl,
+        caption: v.caption,
+        category: v.category,
+        mediaType: v.mediaType,
+        isFeatured: v.isFeatured,
+        duration: v.duration,
+        viewCount: v.viewCount,
+        likeCount: v.likeCount,
+        commentCount: v.commentCount,
+        shareCount: v.shareCount,
+        createdAt: v.createdAt,
+        user: v.user,
+        hashtags: v.hashtags.map((h) => h.hashtag.name),
+        isLiked: likedVideoIds.has(v.id),
+        isFollowing: followingUserIds.has(v.userId),
+        recommendationScore,
+      };
+    });
+
+    if (feedType === 'for_you') {
+      formatted.sort((a, b) => b.recommendationScore - a.recommendationScore);
+    }
 
     return res.json({ success: true, videos: formatted, page, hasMore: videos.length === limit });
   } catch (error: any) {
