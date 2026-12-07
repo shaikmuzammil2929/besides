@@ -695,31 +695,37 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                   },
                 ]}
               >
-                {/* Real Leaflet Aerial Satellite / Midnight Streets Map on Web */}
+                {/* Real Mapbox GL JS (Satellite Streets / Dark) Map on Web */}
                 {Platform.OS === 'web' ? (
                   <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
                     <iframe
                       key={`${mapLayer}-${userCoords.lat}-${userCoords.lng}`}
-                      title="Besides Interactive Map"
-                      style={{ width: '100%', height: '100%', border: 'none', opacity: 0.92 }}
+                      title="Besides Mapbox Interactive Map"
+                      style={{ width: '100%', height: '100%', border: 'none', opacity: 0.94 }}
                       srcDoc={`<!DOCTYPE html>
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.6.0/mapbox-gl.css" rel="stylesheet" />
   <style>html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#0A0718;}</style>
 </head>
 <body>
   <div id="map"></div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.6.0/mapbox-gl.js"></script>
   <script>
-    const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([${userCoords.lat}, ${userCoords.lng}], 17);
-    if ('${mapLayer}' === 'satellite') {
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(map);
-      L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(map);
-    } else {
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(map);
-    }
+    mapboxgl.accessToken = '${
+      (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_MAPBOX_TOKEN) || ''
+    }';
+    new mapboxgl.Map({
+      container: 'map',
+      style: '${mapLayer}' === 'satellite'
+        ? 'mapbox://styles/mapbox/satellite-streets-v12'
+        : 'mapbox://styles/mapbox/dark-v11',
+      center: [${userCoords.lng}, ${userCoords.lat}],
+      zoom: 16.5,
+      pitch: 35,
+      attributionControl: false
+    });
   </script>
 </body>
 </html>`}
@@ -1168,7 +1174,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                     {/* Map attribution notice */}
                     <View style={styles.mapAttribution}>
                       <Text style={styles.mapAttributionText}>
-                        Leaflet | Tiles © Esri — Esri, HERE, Garmin, USGS, © OpenStreetMap contributors
+                        Mapbox GL • © Mapbox • © OpenStreetMap contributors
                       </Text>
                     </View>
                   </>
